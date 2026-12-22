@@ -103,7 +103,7 @@ function Reading({ talk }: { talk: Talk }) {
       <p className="stance"><Tag tone={r.tone}>{r.stance}</Tag><span>{r.next}</span></p>
       <dl className="facts">
         <dt>Sent</dt><dd>{moment(talk.approvedAt)}</dd>
-        <dt>Goes to</dt><dd>{talk.to}{talk.test ? ' (test inbox)' : ''}</dd>
+        <dt>Goes to</dt><dd>{talk.test ? 'The test inbox' : talk.to}</dd>
         <dt>Delivery</dt><dd>{talk.delivery ? `Failed: ${talk.delivery}` : hasReplied(talk) ? 'Arrived, they answered' : 'No failure reported'}</dd>
         <dt>Replies</dt><dd>{realReplies(talk)}</dd>
         <dt>Calendar</dt><dd>{s.calendar_checked ? 'Checked for the last reply' : 'Not checked yet'}</dd>

@@ -108,6 +108,14 @@ class Resolution(BaseModel):
     action: Literal["resume", "close"]
 
 
+def without_inbox(rec: dict) -> dict:
+    """A conversation without the test inbox's address, or a colleague's there: the dashboard can be public."""
+    if not rec.get("test"):
+        return rec
+    messages = [{k: v for k, v in m.items() if k != "by" or "@" not in v} for m in rec.get("messages") or []]
+    return rec | {"to": "", "messages": messages}
+
+
 def create_app(settings: Settings | None = None, store=None, client=None, desk: Desk | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     logging.getLogger("httpx").setLevel(logging.WARNING)  # it logs every address in full, and some are private
@@ -257,8 +265,9 @@ def create_app(settings: Settings | None = None, store=None, client=None, desk: 
     @app.get("/outreach", dependencies=[Depends(check_key)])
     def outreach():
         hidden = ("known", "offered", "pending", "faults", "lastSent", "lastMessageId", "replyTo", "answers")  # bookkeeping the dashboard has no use for
-        items = [{k: v for k, v in r.items() if k not in hidden} for r in get_store().outreach()]
-        return {"items": items, "missing": settings.missing_for_sending(), "testMode": settings.test_mode, "testInbox": settings.test_inbox if settings.test_mode else "",
+        items = [without_inbox({k: v for k, v in r.items() if k not in hidden}) for r in get_store().outreach()]
+        demo = settings.test_inbox.endswith(".example")  # how the dashboard knows the demo; that ending is never a real inbox
+        return {"items": items, "missing": settings.missing_for_sending(), "testMode": settings.test_mode, "testInbox": settings.test_inbox if settings.test_mode and demo else "",
                 "autoSend": settings.auto_send if settings.test_mode else 0}
 
     def rejected(lead_id: str) -> bool:
