@@ -79,7 +79,7 @@ class Gmail:
         except smtplib.SMTPAuthenticationError as e:
             raise MailError(WRONG_PASSWORD, setup=True) from e
         except smtplib.SMTPRecipientsRefused as e:
-            raise MailError(f"Gmail refused the address {to}") from e
+            raise MailError("Gmail refused the recipient's address") from e
         except smtplib.SMTPResponseException as e:
             why = e.smtp_error.decode("utf-8", "replace") if isinstance(e.smtp_error, bytes) else str(e.smtp_error)
             raise MailError(f"Gmail answered {e.smtp_code}: {why}"[:300], transient=400 <= e.smtp_code < 500) from e

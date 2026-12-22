@@ -63,7 +63,7 @@ function Editor({ row, next }: { row: Row; next: string }) {
   const [busy, setBusy] = useState('')
   const edited = body.trim() !== draft.body.trim() || subject.trim() !== draft.subject.trim()
   const share = shareChanged(draft.body, body)
-  const to = d.outreach.testMode ? d.outreach.testInbox : lead.contact!.email
+  const to = d.outreach.testMode ? 'The test inbox' : lead.contact!.email
 
   const run = async (name: string, what: () => Promise<unknown>, done: string, leave = true) => {
     setBusy(name)

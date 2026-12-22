@@ -419,6 +419,18 @@ def test_only_one_worker_per_conversation(w):
 
 # --- the API -----------------------------------------------------------------------------------------
 
+def test_the_api_never_shows_the_test_inbox():
+    w = World(test_mode=True, test_inbox="info@dayone.test").started()
+    w.g.reply("Cost?", "asha@dayone.test")  # a colleague at the test inbox
+    w.deps.model = ScriptedModel(("ask_human", {"reason": "Pricing"}))
+    with TestClient(create_app(w.settings, w.store, desk=w.desk)) as t:
+        t.post("/outreach/check")
+        got = t.get("/outreach")
+        assert "dayone.test" not in got.text and got.json()["testInbox"] == "" and got.json()["items"][0]["to"] == ""
+        assert [m["text"] for m in got.json()["items"][0]["messages"] if m["from"] == "them"] == ["Cost?"]
+    assert w.rec["to"] == "info@dayone.test" and any(m.get("by") == "asha@dayone.test" for m in w.rec["messages"])  # still known here
+
+
 def test_api_flow():
     w = World(desk_key="key", test_mode=True, test_inbox=INBOX)
     with TestClient(create_app(w.settings, w.store, desk=w.desk)) as t:

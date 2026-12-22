@@ -80,7 +80,7 @@ class Desk:
             said = body  # someone's own words go out as typed
         to = d.settings.test_inbox if d.settings.test_mode else lead["contact"]["email"]
         if not EMAIL.fullmatch(to):
-            raise NotAllowed(f"'{to}' isn't an email address.")
+            raise NotAllowed("OUTREACH_TEST_INBOX isn't an email address." if d.settings.test_mode else f"'{to}' isn't an email address.")
         rec = {
             "leadId": lead_id, "company": lead["company"], "contact": lead["contact"]["name"], "title": lead["contact"]["title"],
             "to": to, "test": d.settings.test_mode, "replyTo": d.mail.address_for(f"{lead_id[:30]}-{secrets.token_hex(4)}".lower()), "subject": subject,
