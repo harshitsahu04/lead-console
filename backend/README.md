@@ -198,6 +198,8 @@ Vercel project's environment variables:
   stored in Supabase because a Vercel function keeps no files between requests
 - `DESK_KEY`: a passphrase you choose; every route but `/health` needs it, because leads hold real people's
   names and emails and a run spends your credits
+- `PUBLIC_ACCESS=true` (optional): turns that check off, so anyone with the address can read the leads, spend
+  credits and send email from your account
 - `ALLOWED_ORIGINS`: the dashboard's URL
 
 A run wants 3 companies that qualify and have an email (`ICP_TARGET`). With fewer, it makes another pass over new companies, up to 3 passes

@@ -236,6 +236,22 @@ def test_desk_key_and_vercel_mode(tmp_path):
         assert len(t.get("/leads", headers=h).json()) == 2
 
 
+def test_public_access_needs_no_key(tmp_path):
+    for key in ("", "class-demo-key"):
+        st = Settings(db_path=tmp_path / "t.db", on_vercel=True, desk_key=key, public_access=True)
+        with TestClient(create_app(st, Store(tmp_path / "t.db"))) as client:
+            assert client.get("/leads").status_code == 200
+            assert client.get("/leads", headers={"x-desk-key": "an old key"}).status_code == 200
+            assert client.get("/health").json()["deskKey"] is False
+
+
+def test_public_access_is_off_unless_asked_for(monkeypatch):
+    monkeypatch.delenv("PUBLIC_ACCESS", raising=False)
+    assert Settings.from_env().public_access is False
+    monkeypatch.setenv("PUBLIC_ACCESS", "true")
+    assert Settings.from_env().public_access is True
+
+
 def test_vercel_needs_desk_key(tmp_path):
     st = settings(tmp_path)
     st.on_vercel = True

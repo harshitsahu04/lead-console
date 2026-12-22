@@ -81,6 +81,7 @@ class Settings:
     supabase_url: str = ""
     supabase_key: str = ""
     desk_key: str = ""  # shared key the dashboard sends; required on Vercel
+    public_access: bool = False  # anyone with the address can read the leads and send; the desk key is then ignored
     on_vercel: bool = False
     time_budget: float | None = None  # seconds a run may take before it stops starting new companies
 
@@ -154,6 +155,7 @@ class Settings:
             supabase_url=env("SUPABASE_URL"),
             supabase_key=env("SUPABASE_SECRET_KEY") or env("SUPABASE_SERVICE_ROLE_KEY"),
             desk_key=env("DESK_KEY"),
+            public_access=_flag("PUBLIC_ACCESS", False),
             on_vercel=bool(os.getenv("VERCEL")),
             # Vercel Hobby stops a function at 300 seconds; leave time to save and answer.
             time_budget=float(os.getenv("TIME_BUDGET", "230" if os.getenv("VERCEL") else "0")) or None,
