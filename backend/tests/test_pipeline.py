@@ -208,6 +208,13 @@ def test_helpers():
     assert evidence.pick_domain("acme", [{"url": "https://other.com"}]) is None
     assert evidence.certified_quote("We are working towards SOC 2 certification.") is None
     assert evidence.certified_quote("Acme is SOC 2 Type II certified.")
+    for held in ("Qdrant holds SOC 2 Type 2 and HIPAA certifications.", "Compliance documentation (SOC 2 Type 2, HIPAA)", "We completed our SOC 2 audit in May.",
+                 "ISO 27001 and SOC 2 compliance demonstrate our commitment to protecting your data.", "HIPAA and SOC2 Type 2 compliant infrastructure",
+                 "Acme is ISO 27001 certified and our security team keeps your data secure."):
+        assert evidence.certified_quote(held) == held
+    for not_held in ("Products that help you get ISO27001 and SOC2 compliant.", "We are preparing for our SOC 2 Type 2 audit.", "We are not yet SOC 2 certified.",
+                     "What is the difference between SOC 2 Type 1 and Type 2?", "Our controls follow SOC 2."):
+        assert evidence.certified_quote(not_held) is None
     assert rung_of("Co-Founder & CEO") == 4 and rung_of("VP Engineering") == 3
     people = [{"title": "Head of Security"}, {"title": "CTO"}]
     assert pick(people, 30)[1] == 3  # early-stage rule

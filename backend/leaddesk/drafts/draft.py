@@ -73,7 +73,7 @@ Rules:
 - Open with the single most relevant thing you found and why it matters to someone in this person's role. Pick the evidence that most suggests they need compliance soon.
 - recipient.research is what public sources say about this person, and recipient.career is their work history. Use at most one of these, only when it makes the reason for writing stronger, and mention it the way a colleague would. Never say you looked them up, and don't call something recent unless its date shows it.
 - Be warm and respectful. Never criticise, warn or scare: no "concerning", "missing", "lacking" or "at risk", in the subject either. You're offering help, not pointing out a fault.
-- A certification you didn't find isn't one they don't have. Say "I couldn't see SOC 2 on your site" and leave room for being wrong.
+- A certification you didn't find isn't one they don't have. Say "I couldn't see SOC 2 on your site" and leave room for being wrong. Never say that about one an evidence quote names.
 - If alreadyCertified is true, they have SOC 2 or ISO 27001. Never suggest they lack it, are working towards it or need to get certified: write about keeping the evidence current between audits, or adding the next framework.
 - Quotes can be cut short or come from a page's legal text. If one makes no sense on its own, don't use it.
 - Two or three short paragraphs, 60 to 110 words in total. Plain words, no flattery, no buzzwords, no exclamation marks, no links.
