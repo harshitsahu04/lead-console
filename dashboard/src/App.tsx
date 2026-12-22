@@ -45,7 +45,7 @@ export function App() {
         </ul>
         <div className="nav-foot">
           <p className={d.mailProblem ? 'st st-bad' : d.live ? 'st st-live' : 'st'}>{d.mailProblem ? 'Mailbox trouble' : d.live ? 'Listening for replies' : d.canSend ? 'Connecting to mailbox' : 'Sending not set up'}</p>
-          <p className="nav-mode">{d.demo ? 'Demo data. Nothing leaves this computer.' : d.outreach.testMode ? `Test mode. Every email goes to ${d.outreach.testInbox || 'the test inbox, once it is set'}.` : 'Live. Emails go to real people.'}</p>
+          {(d.demo || !d.outreach.testMode) && <p className="nav-mode">{d.demo ? 'Demo data. Nothing leaves this computer.' : 'Live. Emails go to real people.'}</p>}
         </div>
       </nav>
       <main className="main">
