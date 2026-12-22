@@ -12,7 +12,7 @@ from ..llm import Groq, LLMError
 LABELS = {
     "interested": "wants to meet or go further: says yes, proposes or accepts a time, asks for next steps",
     "needs_more_info": "open to it, but asks something that has to be answered first",
-    "hesitant": "holding back: doubts, comparing tools, bad timing or a vague maybe, with no wish to meet shown",
+    "hesitant": "holding back: doubts, comparing tools, bad timing, a vague maybe or pointing to someone else, with no wish to meet shown",
     "not_interested": "declines, asks to be removed, or has already chosen something else",
 }
 SYSTEM = """You read one reply to a sales email from Sprinto, which automates SOC 2 and ISO 27001 compliance, and say where the writer stands.
@@ -51,7 +51,7 @@ def said(words: str, reply: str) -> str:
 
 def read_once(model: Groq, earlier: list[dict], reply: str) -> dict:
     asked = {"earlier": [{"from": "prospect" if m["from"] == "them" else "us", "text": m["text"]} for m in earlier], "newestReply": reply}
-    got = model.json(SYSTEM, json.dumps(asked, ensure_ascii=False), SCHEMA, tries=1)
+    got = model.json(SYSTEM, json.dumps(asked, ensure_ascii=False), SCHEMA, tries=2)
     if got.get("label") not in LABELS:
         raise LLMError("the reading has no known label")
     return {"label": got["label"], "reason": " ".join(str(got.get("reason", "")).split())[:240], "words": said(str(got.get("words", "")), reply)}

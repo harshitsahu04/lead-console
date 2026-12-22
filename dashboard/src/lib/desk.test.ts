@@ -5,7 +5,7 @@ import { readEvents } from './api'
 import { actionLog, answerTimes, around, byWeek, contactTrouble, countedTalks, groups, hasReplied, inviteState, journey, leadStatus, meetings, replies, results, STANCES, weeks } from './desk'
 import { pieces, shareChanged } from './diff'
 import { safeLink, took } from './format'
-import { bandOf, points, score, SIGNALS } from './rubrics'
+import { bandFor, bandOf, points, score, SIGNALS } from './rubrics'
 import type { Lead, Review, SignalId, Talk, Verdict } from './types'
 
 const lead = (id: string, v: Verdict[], more: Partial<Lead> = {}): Lead => ({
@@ -145,4 +145,12 @@ test('the invite and the labels', () => {
   expect(inviteState(talk('a', { messages: [say('step', 'They accepted the invite', 1)] })).label).toBe('Accepted')
   expect(inviteState(talk('a', { messages: [say('step', 'They declined the invite', 1)] })).label).toBe('Declined')
   expect(STANCES.map((s) => s.id)).toEqual(['interested', 'needs_more_info', 'hesitant', 'not_interested']) // the backend's order
+})
+
+test('a company the ICP rules leave out is no fit whatever its score, and its draft isn\'t offered', () => {
+  const out = lead('a', ALL, { icp: { fit: false, reason: 'already certified' } })
+  expect([bandFor(out), bandFor(lead('a', ALL)), bandFor(lead('a', ALL, { icp: { fit: true, reason: '' } }))]).toEqual(['drop', 'qualify', 'qualify'])
+  expect(leadStatus(out, undefined, undefined)).toBe('drop')
+  expect(leadStatus(out, talk('a', { status: 'booked' }), undefined)).toBe('booked') // what has started goes on
+  expect(leadStatus(lead('a', ALL, { icp: { fit: true, reason: '' } }), undefined, undefined)).toBe('draft')
 })

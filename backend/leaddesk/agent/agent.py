@@ -34,12 +34,19 @@ MAX_PROPOSALS = 2  # then a person takes over
 MAX_ANSWERS = 6  # questions answered in one conversation; then a person takes over, so two machines can't write to each other for ever
 AFTER_BOOKING = {"send_answer", "ask_human", "keep_waiting"}  # moving or cancelling a meeting is for a person
 MONEY = re.compile(r"[$€£₹]|\b(?:usd|inr|eur|gbp|rs|rupees?|dollars?|euros?|pounds?|lakhs?|crores?)\b", re.I)
+# Promises nobody here can keep, and claims about customers the facts don't make. Found by the evals (R14, R15): asked for references, the model offered some.
+PROMISE = re.compile(r"\b(arrange|set up|make|provide|offer|share)\b[^.?!]{0,30}\b(introductions?|references?)\b|\b(introduce|connect) you (to|with)\b|\bput you in touch\b|\bguarantee|\bwe promise\b"
+                     r"|\b(companies|customers|clients|teams|startups)\b[^.?!]{0,40}\b(your size|size|like yours|similar to yours)\b|\b(fintech|healthcare|saas|similar) (clients|customers) (who|that)\b", re.I)
+DENIED = re.compile(r"\b(can't|cannot|can not|don't|do not|won't|unable|not able|not|no|never|isn't|aren't)\b", re.I)
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 
 # Session 4: retry or abort is a table you write once. Tries for a fault that may pass; a lasting fault
 # gets one. When the tries run out a person takes over. Trying again never emails anyone twice: see mail/mail.py.
 TRIES = {"check_calendar": 3, "propose_times": 2, "send_answer": 2, "book_meeting": 3, "book_in_hubspot": 2, "update_crm": 2}
 DOING = {"check_calendar": "read the calendar", "propose_times": "send the proposed times", "send_answer": "send the answer", "book_meeting": "send the invite", "book_in_hubspot": "book the meeting in HubSpot", "update_crm": "record the outcome"}
+
+# What we may say when they ask where their address came from. "You" means a person on our side typed it in.
+SOURCES = {"Hunter": "a business contact directory (Hunter)", "Apollo": "a business contact directory (Apollo)", "You": "our own research into who handles security there"}
 
 EMPTY_STATE = {
     "reply_status": "no_reply",  # no_reply | interested | not_interested
@@ -89,10 +96,10 @@ TOOLS = [
          times={"type": "array", "items": {"type": "string"}, "description": "One to three start values, copied exactly from check_calendar."}),
     tool("send_answer",
          "Emails the prospect an answer, and ends your turn. "
-         "Use when they ask about Sprinto, its price or security, point you to a colleague, name a later month, or write something unclear that a short question back would settle. "
+         "Use when they ask about Sprinto, its price or security, ask where you got their address, point you to a colleague, name a later month, or write something unclear that a short question back would settle. "
          "Do not use when they asked for a meeting or named a time (check_calendar first), or to promise anything the facts don't say. "
          "Returns nothing once sent; an error if the message says something it can't.",
-         message={"type": "string", "description": "One to four sentences. Answer from the facts you were given. If they don't cover it, or it's about price, say you don't have that to hand and offer a 15-minute call. No greeting, sign-off, links, amounts of money, or numbers that aren't in the facts."}),
+         message={"type": "string", "description": "One to three short sentences, under 60 words, that name their company once. Answer only what they asked, with the one or two facts that fit it best. Use only the facts you were given. If they don't cover it, or it's about price, say you don't have that to hand and offer a 15-minute call. No greeting, sign-off, links, amounts of money, or numbers that aren't in the facts."}),
     tool("book_meeting",
          "Books the meeting: emails the prospect a calendar invite with a video link. Ends your turn. "
          "Use only when the prospect has clearly chosen or suggested this exact time and check_calendar says it is free. "
@@ -135,6 +142,9 @@ Answering questions:
 - These facts are all you know about Sprinto. Never add to them, and never guess a price, a discount, a date or a customer's name:
 {facts}
 - Answer what they asked first, in plain words, then offer a 15-minute call if it would help. Don't push when they've said no to one.
+- Write like a person answering one question, not a brochure: never list everything Sprinto does. When they say "tell me more", pick what matters most to a company like theirs and ask one short question back.
+- If they ask who gave you their address, say where it came from as theirAddressCameFrom puts it, and that you'll stop writing if they'd rather. Don't pitch or offer a call in that answer. If it is unknown, say you don't have that to hand. Never make up a person, an event or a sign-up. A demand to delete their data is for ask_human.
+- Never promise introductions, references, discounts, dates or results, and never say or imply that companies like theirs, or of their size, use Sprinto. If they ask for customers to talk to, say you don't have customer names to share, and stop there: don't say that references exist or can be discussed.
 - If they name a colleague, thank them and ask them to forward the email or bring that person into the thread. We only write to people who wrote to us.
 - If they name a later month, say that's fine and that they can reply here when it suits them. Don't promise to follow up.
 - Once a meeting is booked you can only answer, wait or hand over.
@@ -208,6 +218,7 @@ class ReplyRun:
         return json.dumps({
             "now": f"{label(now, self.zone)} ({now.astimezone(ZoneInfo(self.zone)).isoformat(timespec='minutes')})",
             "ourTimeZone": self.zone,
+            "theirAddressCameFrom": SOURCES.get(self.rec.get("foundBy", ""), "unknown"),
             "prospect": {"firstName": self.rec["contact"].split()[0], "company": self.rec["company"], "mailAppUtcOffset": self.new[-1]["zone"] or "unknown"},
             "state": {**state, "times_proposed": [self.shown(t) for t in state["times_proposed"]]},
             "conversation": [{"from": "prospect" if m["from"] == "them" else "us", "at": m["at"], "new": m.get("id") in fresh, "text": m["text"]}
@@ -277,6 +288,7 @@ class ReplyRun:
             raise Refused("The message can't contain links.")
         if MONEY.search(text):
             raise Refused("The message can't mention amounts of money.")
+        self.no_promises(text)
         listed = "\n".join(f"- {label(t, self.zone)}" for t in starts)
         ask = "Do any of these work?" if len(starts) > 1 else "Does that work?"
         iso = [t.isoformat() for t in starts]
@@ -294,6 +306,7 @@ class ReplyRun:
             raise Refused("The message can't contain links.")
         if MONEY.search(text):
             raise Refused("The message can't mention amounts of money. Say a call is where they get a quote.")
+        self.no_promises(text)
         theirs = " ".join(m["text"] for m in self.rec["messages"] if m["from"] == "them")
         allowed = {*NUMBER.findall(FACTS), *NUMBER.findall(theirs), str(self.d.settings.meeting_minutes)}
         if invented := [n for n in NUMBER.findall(text) if n not in allowed]:
@@ -301,6 +314,11 @@ class ReplyRun:
         self.rec["answers"] = self.rec.get("answers", 0) + 1
         self.email("send_answer", text, dict(six(s)), [])
         return "Sent.", {"status": self.open_status()}
+
+    def no_promises(self, text: str) -> None:
+        for sentence in re.split(r"(?<=[.?!])\s+|\n+", text.replace("\u2019", "'")):
+            if (hit := PROMISE.search(sentence)) and not DENIED.search(sentence):
+                raise Refused(f"'{hit.group(0)}' promises or claims something the facts don't. Say you don't have that to hand.")
 
     def open_status(self) -> str:
         return "booked" if self.rec["meeting"] else "waiting"

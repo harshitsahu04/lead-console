@@ -1,9 +1,9 @@
 import { Pencil, Send } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '@/lib/api'
-import { actionLog, answerTimes, around, countedTalks, inviteState, mean, meetings, replies, stance, STANCES, type Reply } from '@/lib/desk'
+import { actionLog, answerTimes, around, countedTalks, draftShares, inviteState, mean, meetings, replies, stance, STANCES, type Reply } from '@/lib/desk'
 import { plural, stamp, took } from '@/lib/format'
-import { bandOf, SIGNALS } from '@/lib/rubrics'
+import { bandFor, SIGNALS } from '@/lib/rubrics'
 import type { Lead, Reading, Talk } from '@/lib/types'
 import { useDesk, type Row } from '@/state'
 import { go, link } from '@/ui/go'
@@ -26,7 +26,7 @@ export function Live({ id }: { id: string }) {
   const d = useDesk()
   const [asked, setAsked] = useState('') // a reply picked in the chart
   const { talks, test } = countedTalks(d.outreach.items)
-  const fit = d.rows.filter((r) => bandOf(r.score) === 'qualify' && r.lead.contact?.email).sort((a, b) => b.score - a.score)
+  const fit = d.rows.filter((r) => bandFor(r.lead) === 'qualify' && r.lead.contact?.email).sort((a, b) => b.score - a.score)
   const drafts = d.rows.filter((r) => r.status === 'draft' || r.status === 'failed').sort((a, b) => b.score - a.score)
   const list = [...talks].sort((a, b) => Date.parse(b.messages.at(-1)?.at ?? b.approvedAt) - Date.parse(a.messages.at(-1)?.at ?? a.approvedAt))
   const all = replies(talks)
@@ -75,7 +75,7 @@ export function Live({ id }: { id: string }) {
         </Part>
         <Part no={6} title="Action log" className="span-5 of-end"><Log talks={talks} /></Part>
         <Part no={7} title="Meetings" className="span-3 of-end"><Booked items={talks} /></Part>
-        <Part no={8} title="Disagreement score" className="span-4 of-end"><Disagreement all={all} onPick={(r) => { pick(r.talk.leadId, r.m.id); goTo('live-talks') }} /></Part>
+        <Part no={8} title="Disagreement score" className="span-4 of-end"><Disagreement shares={draftShares(d.reviews)} all={all} onPick={(r) => { pick(r.talk.leadId, r.m.id); goTo('live-talks') }} /></Part>
       </div>
     </>
   )
@@ -86,7 +86,7 @@ function Why({ lead }: { lead: Lead }) {
   const strong = SIGNALS.filter((s) => lead.signals[s.id]?.verdict === 'strong' && lead.signals[s.id].source).slice(0, 2)
   return (
     <>
-      {lead.stage} {lead.sector.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}{lead.headcount ? `, ${lead.headcount} staff` : ''}{lead.certified ? ', certified and has to keep it up' : ''}.
+      {lead.stage} {lead.sector.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}{lead.headcount ? `, ${lead.headcount} staff` : lead.size ? `, ${lead.size.low === lead.size.high ? lead.size.low : `${lead.size.low} to ${lead.size.high}`} staff` : ''}{lead.certified ? ', certified and has to keep it up' : ''}.
       <span className="line table-links">{strong.map((s) => <span key={s.id} title={lead.signals[s.id].evidence}><Out href={lead.signals[s.id].source}>{s.label}</Out></span>)}<Out href={lead.newsUrl}>Funding news</Out></span>
     </>
   )
@@ -103,7 +103,7 @@ function Companies({ rows, test }: { rows: Row[]; test: boolean }) {
               <td><Why lead={lead} /></td>
               <td>{lead.contact!.name}</td>
               <td>{lead.contact!.title}</td>
-              <td className="mail">{lead.contact!.email}{test && <span className="line"><Tag tone="gold">Not emailed in test mode</Tag></span>}</td>
+              <td className="mail">{lead.contact!.email}{test && <span className="line"><Tag tone="gold">Demo only</Tag></span>}</td>
             </tr>
           ))}
         </tbody></table></div>
@@ -258,10 +258,12 @@ function Booked({ items }: { items: Talk[] }) {
 }
 
 const W = 420, H = 178, LEFT = 30, RIGHT = 12, TOP = 12, FOOT = 26
-function Disagreement({ all, onPick }: { all: Reply[]; onPick: (r: Reply) => void }) {
+function Disagreement({ all, shares, onPick }: { all: Reply[]; shares: number[]; onPick: (r: Reply) => void }) {
   const [on, setOn] = useState<number | null>(null)
   const scored = all.map((r, i) => ({ r, no: i + 1, score: r.m.reading?.score })).filter((p): p is { r: Reply; no: number; score: number } => p.score !== undefined)
-  if (!scored.length) return <Empty title="No score yet">Each reply is also read by a second model, which never sees the agent's label. The score shows how far apart they are.</Empty>
+  // Session 5 asks for both: how far a person moved from the draft, and how far a second model reads a reply from the agent.
+  const edits = <p className="score-edits"><b>{shares.length ? mean(shares)!.toFixed(2) : 'None yet'}</b><span className="note">{shares.length ? `of the words changed between draft and sent email, over ${plural(shares.length, 'approved email')}` : 'Draft against your version: approve an email to see it'}</span></p>
+  if (!scored.length) return <>{edits}<Empty title="No reply scored yet">Each reply is also read by a second model, which never sees the agent's label. The score shows how far apart they are.</Empty></>
   const shown = scored.slice(-14)
   const x = (i: number) => (shown.length === 1 ? (LEFT + W - RIGHT) / 2 : LEFT + 14 + (i * (W - LEFT - RIGHT - 28)) / (shown.length - 1))
   const y = (v: number) => TOP + (1 - v) * (H - TOP - FOOT)
@@ -269,7 +271,7 @@ function Disagreement({ all, onPick }: { all: Reply[]; onPick: (r: Reply) => voi
   const at = on === null ? null : shown[on]
   return (
     <>
-      <p className="score-head"><b>{mean(scored.map((p) => p.score))!.toFixed(2)}</b><span className="note">average across {plural(scored.length, 'reply', 'replies')}</span></p>
+      <p className="score-head"><b>{mean(scored.map((p) => p.score))!.toFixed(2)}</b><span className="note">between two models, average across {plural(scored.length, 'reply', 'replies')}</span></p>
       <div className="chart">
         <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Disagreement score per reply" onMouseLeave={() => setOn(null)}>
           {[0, 1].map((v) => <g key={v}><line className="grid" x1={LEFT} x2={W - RIGHT} y1={y(v)} y2={y(v)} /><text x={LEFT - 8} y={y(v) + 4} textAnchor="end">{v}</text></g>)}
@@ -287,6 +289,7 @@ function Disagreement({ all, onPick }: { all: Reply[]; onPick: (r: Reply) => voi
         {at && <div className="tip" style={{ left: `${Math.min(73, Math.max(27, (x(on!) / W) * 100))}%` }}><b>Reply {at.no}, {at.r.talk.company}: {at.score}</b><span>Agent: {stance(at.r.m.reading!.label!).label.toLowerCase()}</span><span>Second model: {stance(at.r.m.reading!.second!.label).label.toLowerCase()}</span></div>}
       </div>
       <p className="foot">How far a second model's own reading of each reply is from the agent's. 0 is the same label, 1 the opposite. {high.length ? `Review ${high.length === 1 ? 'reply' : 'replies'} ${high.map((p) => p.no).join(', ')}, above the dashed line.` : 'None is above the dashed review line.'}</p>
+      {edits}
     </>
   )
 }

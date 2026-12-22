@@ -28,6 +28,9 @@ export interface Lead {
   headcount: number | null
   oneLiner: string
   certified: boolean
+  /** The ICP rules' answer, worked out by the backend each time. Missing from an older backend. */
+  icp?: { fit: boolean; reason: string }
+  size?: { low: number; high: number; quote: string; source: string } | null
   signals: Record<SignalId, { verdict: Verdict; evidence?: string; source?: string }>
   contact: Contact | null
   contactNote?: string | null

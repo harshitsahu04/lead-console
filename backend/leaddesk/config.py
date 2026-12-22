@@ -71,6 +71,7 @@ class Settings:
     max_new_companies: int = 10  # Session 2: shortlist 10 per run
     max_age_days: int = 30  # how far back the news feeds look
     icp_target: int = 3  # companies that qualify and have an email; with fewer, a run makes another pass
+    accept_certified: bool = False  # Session 5: a certified company already has what we sell; True lets them in again
     max_passes: int = 3
     auto_send: int = 3  # drafts sent by themselves after a run, in test mode only; 0 = a person sends every one
     sender_name: str = "Your name"
@@ -149,6 +150,7 @@ class Settings:
             max_age_days=int(os.getenv("MAX_AGE_DAYS", "30")),
             icp_target=int(env("ICP_TARGET") or 3),
             max_passes=max(1, int(env("MAX_PASSES") or 3)),
+            accept_certified=_flag("ICP_ACCEPT_CERTIFIED", False),
             auto_send=max(0, int(env("AUTO_SEND") or 3)),
             sender_name=os.getenv("SENDER_NAME", "Your name"),
             db_path=Path(os.getenv("LEADS_DB", str(ROOT / "data" / "leads.db"))),

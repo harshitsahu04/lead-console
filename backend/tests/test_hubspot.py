@@ -211,7 +211,7 @@ def test_the_backend_sets_hubspot_up_on_first_use(tmp_path, monkeypatch):
     save(Store(db))  # a lead from before HubSpot
     monkeypatch.setattr("leaddesk.api.HubSpot", lambda key: HubSpot("pat-test", fake.client))
     with TestClient(create_app(Settings(hubspot_key="k", db_path=db))) as t:
-        assert t.get("/leads").json() == [LEAD]
+        assert [{k: v for k, v in x.items() if k != "icp"} for x in t.get("/leads").json()] == [LEAD]
     assert fake.all("companies")[0]["name"] == "Payrail"
 
 

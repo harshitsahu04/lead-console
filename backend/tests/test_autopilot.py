@@ -61,8 +61,9 @@ def test_what_may_not_be_sent_is_passed_over():
     assert w.desk.dispatch(7) == {"target": 3, "sent": 1, "errors": []} and w.store.outreach()[0]["leadId"] == "fine"
 
 
-def test_a_certified_company_is_sent_like_the_others():
-    w = desk(lead("Cert", certified=True))
+def test_a_certified_company_is_left_out_unless_the_switch_is_on():
+    assert desk(lead("Cert", certified=True)).desk.dispatch(7)["sent"] == 0
+    w = desk(lead("Cert", certified=True), accept_certified=True)
     assert w.desk.dispatch(7)["sent"] == 1
 
 
@@ -183,3 +184,16 @@ def test_colleagues_at_the_test_inbox_may_answer():
 def test_sharing_a_public_mail_provider_is_not_being_colleagues():
     w = World(test_mode=True, test_inbox="me@gmail.com").started()
     assert w.says("Hi", sender="stranger@gmail.com")["status"] == "needs_you"
+
+
+@pytest.mark.parametrize("bad", ["We can arrange introductions to fintech clients who use Sprinto.", "I'll connect you with a customer.", "We guarantee you'll pass.",
+                                 "Companies of Payrail\u2019s size have successfully used Sprinto.", "We could provide two references."])
+def test_it_cannot_promise_what_nobody_agreed_to(w, bad):
+    r = w.says("Who uses it?", says(bad), ("ask_human", {"reason": "stuck"}))
+    assert r["needs"] == "stuck" and len(w.g.sent()) == 1
+
+
+@pytest.mark.parametrize("fine", ["We can\u2019t guarantee a date: independent auditors decide.", "I don't have customer names to share here, but you can ask for references on a call.",
+                                  "Startups on their first certification and larger teams both use it."])
+def test_saying_no_to_a_promise_is_fine(w, fine):
+    assert w.says("Sure?", says(fine))["status"] == "waiting" and len(w.g.sent()) == 2

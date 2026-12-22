@@ -174,6 +174,17 @@ more info, hesitant or not interested, with a reason and the words that decided 
 is the second one. The disagreement score is how far apart the two labels are in that order, from 0 to 1. It is only shown; the agent doesn't use it.
 It takes one request to each model per reply, and replies from before this are labelled at the next checks.
 
+**Who fits.** On top of the score, Session 5's ICP rules (`rubrics.icp`): Series A to C, B2B software, not certified yet, and 50 to 200 people, with 40 to
+250 still close enough. The size comes from a search result about the company and is said to be unknown when none has it. The rules are applied
+each time leads are read, so saved ones follow a change. `ICP_ACCEPT_CERTIFIED=true` lets certified companies in again. A company that told us no is
+never written to again, under any name.
+
+**When Groq is busy.** The free plan counts 100 requests a day and 8,000 tokens a minute for each model. When the first model is at its limit the second one
+answers instead of keeping a prospect waiting. What the agent may do is checked in code either way.
+
+**Evals.** `python -m evals.run` runs 37 cases that need no model, and `--live` 18 replies through the real models, with the second one as a judge.
+Results by severity are in `evals/REPORT.md` and on the dashboard under Performance, Evals. A failed critical case makes it exit with 1.
+
 **Test mode** is on unless `OUTREACH_TEST_MODE=false`. A conversation keeps the address it started with, so turning test
 mode off never moves a test conversation to the real person.
 

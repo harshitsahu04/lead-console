@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { LEAD_STATUS } from '@/lib/desk'
 import { fullDay, plural } from '@/lib/format'
-import { BAND, bandOf, points, SIGNALS, type Band } from '@/lib/rubrics'
+import { BAND, bandFor, points, SIGNALS, type Band } from '@/lib/rubrics'
 import { useDesk, type Row } from '@/state'
 import { go, link } from '@/ui/go'
 import { Card, Empty, Out, Segments, SignalBar, Tag } from '@/ui/kit'
@@ -20,12 +20,12 @@ export function Leads({ id }: { id: string }) {
   const stages = useMemo(() => [...new Set(rows.map((r) => r.lead.stage))].sort(), [rows])
   const q = text.trim().toLowerCase()
   const base = rows.filter((r) => (!stage || r.lead.stage === stage) && (!q || [r.lead.company, r.lead.sector, r.lead.domain, r.lead.contact?.name, r.lead.contact?.title].some((x) => x?.toLowerCase().includes(q))))
-  const shown = base.filter((r) => band === 'all' || bandOf(r.score) === band).sort((a, b) => {
+  const shown = base.filter((r) => band === 'all' || bandFor(r.lead) === band).sort((a, b) => {
     const c = sort.by === 'score' ? a.score - b.score : sort.by === 'company' ? a.lead.company.localeCompare(b.lead.company) : a.lead.fundedOn.localeCompare(b.lead.fundedOn)
     return (sort.down ? -c : c) || a.lead.company.localeCompare(b.lead.company)
   })
   const open = rows.find((r) => r.lead.id === id)
-  const n = (b: Band) => base.filter((r) => bandOf(r.score) === b).length
+  const n = (b: Band) => base.filter((r) => bandFor(r.lead) === b).length
   const head = (by: Sort, label: string) => (
     <th aria-sort={sort.by === by ? (sort.down ? 'descending' : 'ascending') : undefined}>
       <button type="button" onClick={() => setSort({ by, down: sort.by === by ? !sort.down : by !== 'company' })}>{label}{sort.by === by && (sort.down ? <ArrowDown size={12} aria-hidden /> : <ArrowUp size={12} aria-hidden />)}</button>
@@ -77,7 +77,7 @@ function Detail({ row }: { row: Row }) {
         <button type="button" className="icon-btn" onClick={() => go('leads')} aria-label="Close details"><X size={16} /></button>
       </header>
       <p>{lead.oneLiner}</p>
-      <div className="detail-score"><b>{score}</b><span>{BAND[bandOf(score)]}<SignalBar lead={lead} big /></span></div>
+      <div className="detail-score"><b>{score}</b><span>{BAND[bandFor(lead)]}<SignalBar lead={lead} big /></span></div>
       {(status === 'draft' || status === 'failed' || status === 'rejected') && <a className="btn btn-primary" href={link('drafts', lead.id)}>{status === 'rejected' ? 'See the rejected draft' : 'Review the draft'}</a>}
       {talk && status !== 'failed' && status !== 'rejected' && <a className="btn btn-plain" href={link('conversations', lead.id)}>Open the conversation</a>}
 
@@ -115,7 +115,8 @@ function Detail({ row }: { row: Row }) {
       <dl className="facts">
         <dt>Round</dt><dd>{lead.stage}{lead.stageEstimated ? ' (estimated)' : ''}, {fullDay(lead.fundedOn)}</dd>
         <dt>News</dt><dd><Out href={lead.newsUrl}>{lead.fundingSource}</Out></dd>
-        <dt>People</dt><dd>{lead.headcount ?? 'Unknown'}</dd>
+        <dt>People</dt><dd>{lead.headcount ?? (lead.size ? <><Out href={lead.size.source}>{lead.size.low === lead.size.high ? lead.size.low : `${lead.size.low} to ${lead.size.high}`}</Out></> : 'Unknown')}</dd>
+        {lead.icp && <><dt>ICP</dt><dd>{lead.icp.fit ? 'Fits' : 'Left out'}: {lead.icp.reason}</dd></>}
         <dt>Certified</dt><dd>{lead.certified ? 'Yes, SOC 2 or ISO 27001 named' : 'No certificate seen'}</dd>
         <dt>Pages read</dt><dd>{plural(lead.fetches.length, 'page')}: {lead.fetches.map((f) => f.path).join(', ')}</dd>
       </dl>

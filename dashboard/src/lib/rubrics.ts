@@ -15,4 +15,6 @@ export const score = (lead: Lead) => SIGNALS.reduce((sum, s) => sum + points(s.w
 
 export type Band = 'qualify' | 'review' | 'drop'
 export const bandOf = (n: number): Band => (n >= 70 ? 'qualify' : n >= 40 ? 'review' : 'drop')
+/** A company the ICP rules leave out is no fit whatever its score. */
+export const bandFor = (lead: Lead): Band => (lead.icp?.fit === false ? 'drop' : bandOf(score(lead)))
 export const BAND: Record<Band, string> = { qualify: 'Qualified', review: 'Borderline', drop: 'Not a fit' }
