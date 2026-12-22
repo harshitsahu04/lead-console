@@ -112,13 +112,20 @@ def reads_b2b(markdown: str) -> str | None:
 # ---------- the six signals ----------
 
 CERT = r"\b(soc ?2|iso[ /]?(iec )?27001)\b"
-CERT_DONE = r"\b(certified|certification achieved|compliant|type (ii|2) (report|audit|attested)|attestation|audited)\b"
-CERT_PENDING = r"\b(in progress|working towards|working toward|pursuing|underway|on track|coming soon|soon|planned|roadmap)\b"
+CERT_DONE = (
+    r"\b(certified|certification achieved|compliant|type (ii|2) (report|audit|attested)|attestation|audited|"
+    r"holds?|maintains?|achieved|obtained|earned|completed|received|compliance demonstrates?)\b"
+)
+CERT_TYPE = r"\bsoc ?2,? \(?type ?(ii?|1|2)\b[^?]*$"  # only a report has a type, so naming one is enough, except in a question
+CERT_PENDING = r"\b(in progress|working towards|working toward|pursuing|preparing|not yet|underway|on track|coming soon|soon|planned|roadmap)\b"
+CERT_FOR_BUYERS = r"\b(help(s|ing)?|get(s|ting)?|mak(e|es|ing)) (you|your|teams|companies|customers|businesses|startups|organi[sz]ations)\b"  # what they sell
 
 
 def certified_quote(markdown: str) -> str | None:
     for s in sentences(markdown):
-        if re.search(CERT, s, re.I) and re.search(CERT_DONE, s, re.I) and not re.search(CERT_PENDING, s, re.I):
+        if not re.search(CERT, s, re.I) or re.search(CERT_PENDING, s, re.I) or re.search(CERT_FOR_BUYERS, s, re.I):
+            continue
+        if re.search(CERT_DONE, s, re.I) or re.search(CERT_TYPE, s, re.I):
             return s[:220]
     return None
 
