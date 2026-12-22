@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { readEvents } from './api'
-import { byWeek, countedTalks, groups, hasReplied, journey, leadStatus, meetings, results, weeks } from './desk'
+import { byWeek, contactTrouble, countedTalks, groups, hasReplied, journey, leadStatus, meetings, results, weeks } from './desk'
 import { pieces, shareChanged } from './diff'
 import { safeLink } from './format'
 import { bandOf, points, score, SIGNALS } from './rubrics'
@@ -102,4 +102,11 @@ test('stream events that arrive in pieces', () => {
 test('only web addresses become links', () => {
   expect(safeLink('https://a.example')).toBe('https://a.example')
   expect(safeLink('javascript:alert(1)')).toBeUndefined()
+})
+
+test('a refused provider is told apart from finding nobody', () => {
+  const note = (contactNote: string) => contactTrouble(lead('a', ALL, { contactNote }))
+  expect(note('Apollo answered 403. Contact not looked up.')).toBe('Apollo answered 403.')
+  expect(note('Apollo answered 403 (this key may not search people: it needs a master key and an Apollo plan with API access). Contact not looked up.')).toMatch(/^Apollo answered 403 .*access\)\.$/)
+  expect(note('No one on the ladder in Hunter: human triage.')).toBe('')
 })

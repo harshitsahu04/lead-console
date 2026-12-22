@@ -10,6 +10,11 @@ from .clients import Apollo, Hunter
 from .person import career
 
 NO_CREDITS = {402, 429}
+MEANS = {"Apollo": {403: " (this key may not search people: it needs a master key and an Apollo plan with API access)"}}
+
+
+def meaning(source: str, code: int) -> str:
+    return " (rate limit or credits used up)" if code in NO_CREDITS else MEANS.get(source, {}).get(code, "")
 
 
 def rung_of(title: str) -> int | None:
@@ -113,7 +118,7 @@ def find_contact(sources: list, turn: int, domain: str, band: str, company: str,
         except httpx.HTTPStatusError as e:
             code = e.response.status_code
             stats[f"{at}/failed"] += 1
-            trouble.append(f"{source.name} answered {code}{' (rate limit or credits used up)' if code in NO_CREDITS else ''}")
+            trouble.append(f"{source.name} answered {code}{meaning(source.name, code)}")
         except httpx.HTTPError as e:
             stats[f"{at}/failed"] += 1
             trouble.append(f"{source.name} didn't answer ({type(e).__name__})")

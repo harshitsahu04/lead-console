@@ -7,6 +7,7 @@ import { SIGNALS } from '@/lib/rubrics'
 import { useDesk, type Row } from '@/state'
 import { go, link } from '@/ui/go'
 import { Button, Card, Dialog, Empty, Out, Segments, SignalBar, Tag } from '@/ui/kit'
+import { MissingContacts } from '@/ui/Contacts'
 import { Diff } from '@/ui/Diff'
 
 export function Drafts({ id }: { id: string }) {
@@ -26,6 +27,7 @@ export function Drafts({ id }: { id: string }) {
         <Segments label="Drafts" value={tab} onChange={(t) => { setTab(t); go('drafts') }} options={[{ value: 'waiting', label: 'To approve', count: waiting.length }, { value: 'decided', label: 'Decided', count: decided.length }]} />
       </header>
       {!d.canSend && <p className="banner">Sending isn't set up yet. The backend still needs {d.outreach.missing.join(', ')}. You can read and reject drafts meanwhile.</p>}
+      {tab === 'waiting' && <MissingContacts />}
       {!row ? <Card><Empty title={tab === 'waiting' ? 'No drafts waiting' : 'No decisions yet'}>{tab === 'waiting' ? <>Every draft is dealt with. <a href={link('leads')}>Find new leads</a> to get more.</> : 'Approve, edit or reject a draft and it shows up here.'}</Empty></Card> : (
         <div className="desk">
           <Card className="list-card"><ul className="rows picks">

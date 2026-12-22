@@ -4,7 +4,7 @@ A working desk for outbound sales: it finds newly funded Series A to C software 
 drafts the email, waits for your approval, then an agent answers replies and books the meeting.
 
 - `backend/`: the FastAPI pipeline and agent, taken from [thatquietkid/sprinto-lead-desk](https://github.com/thatquietkid/sprinto-lead-desk)
-  at commit `a32145c`. Its Python code is unchanged. Added here: `demo.py`. In `supabase/reply-check.sql`, put in your own backend's address.
+  at commit `a32145c`. Added here: `demo.py`, and `POST /leads/{id}/contact`, which looks for a saved lead's contact again or takes one you type in. In `supabase/reply-check.sql`, put in your own backend's address.
 - `dashboard/`: a new React dashboard, written for this repo. It uses nothing from the original dashboard.
 - `docs/`: the original design notes for the agent.
 
@@ -58,7 +58,7 @@ The strip next to each score shows the six signals. Each block is as wide as its
 
 ## Licence
 
-The MIT licence in this repo covers `dashboard/` and `backend/demo.py`. The rest of `backend/`, and `docs/`, belong to the authors of
+The MIT licence in this repo covers `dashboard/`, `backend/demo.py` and the additions listed above. The rest of `backend/`, and `docs/`, belong to the authors of
 sprinto-lead-desk; ask them before reusing those.
 
 ## Checks

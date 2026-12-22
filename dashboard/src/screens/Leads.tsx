@@ -6,6 +6,7 @@ import { BAND, bandOf, points, SIGNALS, type Band } from '@/lib/rubrics'
 import { useDesk, type Row } from '@/state'
 import { go, link } from '@/ui/go'
 import { Card, Empty, Out, Segments, SignalBar, Tag } from '@/ui/kit'
+import { AddContact, FindContact, MissingContacts } from '@/ui/Contacts'
 import { FindLeads } from '@/ui/SearchPanel'
 
 type Sort = 'score' | 'fundedOn' | 'company'
@@ -34,6 +35,7 @@ export function Leads({ id }: { id: string }) {
   return (
     <>
       <header className="page-head"><h1>Leads</h1><FindLeads kind="primary" /></header>
+      <MissingContacts />
       <div className="tools">
         <Segments label="Fit" value={band} onChange={setBand} options={[{ value: 'all', label: 'All', count: base.length }, { value: 'qualify', label: BAND.qualify, count: n('qualify') }, { value: 'review', label: BAND.review, count: n('review') }, { value: 'drop', label: BAND.drop, count: n('drop') }]} />
         <select value={stage} onChange={(e) => setStage(e.target.value)} aria-label="Funding stage"><option value="">All stages</option>{stages.map((s) => <option key={s}>{s}</option>)}</select>
@@ -78,6 +80,8 @@ function Detail({ row }: { row: Row }) {
       <div className="detail-score"><b>{score}</b><span>{BAND[bandOf(score)]}<SignalBar lead={lead} big /></span></div>
       {(status === 'draft' || status === 'failed' || status === 'rejected') && <a className="btn btn-primary" href={link('drafts', lead.id)}>{status === 'rejected' ? 'See the rejected draft' : 'Review the draft'}</a>}
       {talk && status !== 'failed' && status !== 'rejected' && <a className="btn btn-plain" href={link('conversations', lead.id)}>Open the conversation</a>}
+
+      {!c?.email && !talk && <div className="pair"><FindContact lead={lead} /><AddContact lead={lead} /></div>}
 
       <h3>Why this score</h3>
       <ul className="evidence">

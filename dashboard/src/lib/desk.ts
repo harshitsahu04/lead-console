@@ -140,3 +140,6 @@ export function learning(reviews: Review[]) {
   for (const r of reviews) for (const c of r.changes ?? []) labels.set(c.label, (labels.get(c.label) ?? 0) + 1)
   return { n, approved: count('approved'), edited: count('edited'), rejected: count('rejected'), share: n ? Math.round(reviews.reduce((s, r) => s + r.share, 0) / n) : 0, labels: [...labels].sort((a, b) => b[1] - a[1]) }
 }
+
+/** The part of a lead's contact note that says a provider refused or didn't answer; '' when it simply knew nobody. */
+export const contactTrouble = (l: Lead) => /(?:Apollo|Hunter) (?:answered|didn't answer).*?\.(?= [A-Z]|$)/.exec(l.contactNote ?? '')?.[0] ?? ''

@@ -47,6 +47,8 @@ export const api = {
   sendBest: (run: number) => post<{ target: number; sent: number; errors: string[] }>(`/runs/${run}/dispatch`),
   send: (lead: string, subject: string, body: string, why: string) => post<{ status: string }>(`/leads/${id(lead)}/send`, { subject, body, why }),
   rewrite: (lead: string) => post<Draft>(`/leads/${id(lead)}/draft`),
+  /** Look for a saved lead's contact again, or save the one given; then it's drafted. */
+  contact: (lead: string, person?: { name: string; title: string; email: string }) => call<Lead>(`/leads/${id(lead)}/contact`, { method: 'POST', ...(person ? { body: JSON.stringify(person) } : {}) }),
   reject: (lead: string, why: string) => post<Review>(`/leads/${id(lead)}/reject`, { why }),
   undoReject: (lead: string) => call<{ ok: boolean }>(`/leads/${id(lead)}/review`, { method: 'DELETE' }),
   checkReplies: () => post<{ checked: number; changed: number; errors: string[] }>('/outreach/check'),

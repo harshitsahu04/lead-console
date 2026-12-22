@@ -97,6 +97,10 @@ textarea { resize: vertical; line-height: 1.6; }
 .empty { padding: 26px 16px; color: var(--soft); }
 .empty strong { color: var(--ink); }
 .banner { background: var(--gold-wash); border: 1px solid #e6d3a5; border-radius: 9px; padding: 10px 14px; }
+.banner-row { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+.banner-row > div { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
+.pair { display: flex; gap: 8px; flex-wrap: wrap; }
+.pair .btn { flex: 1; }
 .error { color: var(--bad); }
 
 /* the path from found to booked */

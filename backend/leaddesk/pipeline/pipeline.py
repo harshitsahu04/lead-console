@@ -28,7 +28,7 @@ from ..scraper.scraper import Scraper, outcome
 from ..scraper.website import find_website
 from . import feeds
 from .clients import Apollo, Hunter, Tavily, TavilyError
-from .contact import ApolloSource, HunterSource, find_contact
+from .contact import ApolloSource, HunterSource, find_contact, rung_of
 from .person import research
 
 
@@ -57,14 +57,38 @@ def timed(stats: Counter, step: str):
         stats[f"times/{step}"] += 1
 
 
-def handle(news: dict, settings: Settings, store, run_id: int, client: httpx.Client, web: Scraper, tavily: Tavily | None, model: Groq | None,
-           turns: Iterator[int], stats: Counter, log, sleep) -> None:
-    """One company, from its name in the news to a saved lead. Several of these run at once, so each gets its own `web` and `stats`."""
+def contact_sources(settings: Settings, client: httpx.Client, stats: Counter) -> list:
     sources: list = []
     if settings.apollo_key:
         sources.append(ApolloSource(Apollo(settings.apollo_key, client), settings.apollo_reveal_emails, stats))
     if settings.hunter_key:
         sources.append(HunterSource(Hunter(settings.hunter_key, client), stats))
+    return sources
+
+
+def reach(lead: dict, settings: Settings, store, client: httpx.Client, model: Groq | None, log, given: dict | None = None) -> dict:
+    """A saved lead that never got an email address: look again, or take the contact a person typed in (`given`), then draft.
+    A run never comes back to a company it has scored, so without this one refused key leaves its leads stuck for good.
+    Someone asked for this lead, so it gets an email address and a draft even in the review band."""
+    if given:
+        contact, headcount, note = given | {"rung": rung_of(given["title"]) or 4, "foundBy": "You"}, None, None
+    else:
+        contact, headcount, note = find_contact(contact_sources(settings, client, Counter()), 0, lead["domain"], "qualify", lead["company"], log)
+    patch: dict = {"contact": contact or lead.get("contact"), "contactNote": note, "headcount": headcount or lead.get("headcount")}
+    if contact and contact["email"]:
+        lead = lead | patch
+        found = research(lead, Tavily(settings.tavily_key, client) if settings.tavily_key else None, model, log)
+        if found is not None:
+            contact["research"] = found
+        patch["draft"] = write(lead, settings.sender_name, model, log, store.reviews())
+    store.update_lead(lead["id"], patch)
+    return lead | patch
+
+
+def handle(news: dict, settings: Settings, store, run_id: int, client: httpx.Client, web: Scraper, tavily: Tavily | None, model: Groq | None,
+           turns: Iterator[int], stats: Counter, log, sleep) -> None:
+    """One company, from its name in the news to a saved lead. Several of these run at once, so each gets its own `web` and `stats`."""
+    sources = contact_sources(settings, client, stats)
     name, key = news["name"], news["key"]
     searched = False  # whether Tavily answered
 

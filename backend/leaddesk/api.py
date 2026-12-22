@@ -11,6 +11,7 @@ GET  /outreach/stream        the same again whenever it changes, answering repli
 POST /runs/{id}/dispatch     in test mode, send the best drafts now that this run is over
 POST /leads/{id}/send        a person approved this email: send it
 POST /leads/{id}/draft       have the model write a waiting draft again, after researching the person if we haven't
+POST /leads/{id}/contact     find a saved lead's contact again, or take the one a person typed in, then draft
 POST /outreach/check         read new replies and let the agent act on them
 POST /outreach/{id}/reply    a person answers; the agent takes the next reply
 POST /inbound/{token}        makes the backend look for replies: Resend when one arrives, Supabase every 5 minutes
@@ -40,7 +41,7 @@ from pydantic import BaseModel
 
 from .agent.agent import Deps
 from .agent.calendar_ import Calendar
-from .agent.outreach import Desk, NotAllowed
+from .agent.outreach import EMAIL, Desk, NotAllowed
 from .agent.scheduling import HubSpotCalendar
 from .config import Settings
 from .drafts.draft import compose
@@ -95,6 +96,12 @@ class Reason(BaseModel):
 
 class Answer(BaseModel):
     text: str
+
+
+class Person(BaseModel):
+    name: str
+    title: str
+    email: str
 
 
 class Resolution(BaseModel):
@@ -303,6 +310,27 @@ def create_app(settings: Settings | None = None, store=None, client=None, desk: 
         written = compose(lead, settings.sender_name, model, get_store().reviews())
         get_store().update_lead(lead_id, {"draft": written, "contact": lead["contact"]})
         return written
+
+    @app.post("/leads/{lead_id}/contact", dependencies=[Depends(check_key)])
+    def contact(lead_id: str, person: Person | None = None):
+        lead = get_store().lead(lead_id)
+        if not lead:
+            raise HTTPException(404, "No such lead.")
+        if (lead.get("contact") or {}).get("email") or sent(lead_id):
+            raise NotAllowed("This lead already has a contact.")
+        given = None
+        if person:
+            given = {k: " ".join(v.split()) for k, v in person.model_dump().items()}
+            if not given["name"] or not given["title"] or not EMAIL.fullmatch(given["email"]):
+                raise NotAllowed("Add a name, a title and a full email address.")
+        elif not settings.apollo_key and not settings.hunter_key:
+            raise NotAllowed("Set HUNTER_API_KEY or APOLLO_API_KEY first, or add the contact by hand.")
+        model = state["desk"].d.model if state["desk"] else Groq(settings.groq_key, settings.groq_model) if settings.groq_key else None
+        log = logging.getLogger("uvicorn.error").warning
+        if client:
+            return pipeline.reach(lead, settings, get_store(), client, model, log, given)
+        with httpx.Client(headers={"User-Agent": settings.user_agent}, follow_redirects=True) as web:
+            return pipeline.reach(lead, settings, get_store(), web, model, log, given)
 
     @app.delete("/leads/{lead_id}/review", dependencies=[Depends(check_key)])
     def undo(lead_id: str):

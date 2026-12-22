@@ -90,6 +90,7 @@ isn't touched, since that person was never emailed.
 - `GET /runs/latest`, `GET /runs/{id}`: status, counts and the log
 - `GET /outreach`: every conversation, and which settings are still missing for sending
 - `POST /leads/{id}/send` `{subject, body}`: sends an email a person approved
+- `POST /leads/{id}/contact`, empty or `{name, title, email}`: finds a saved lead's contact again, or takes yours, then writes the draft
 - `POST /outreach/check`: reads new replies and lets the agent act
 - `POST /outreach/{id}/reply` `{text}`: you answer, and the agent takes the next reply
 - `POST /inbound/{token}`: Resend calls this when a reply arrives

@@ -4,6 +4,7 @@ import { ago, plural, safeLink, time, when } from '@/lib/format'
 import { useDesk } from '@/state'
 import { link } from '@/ui/go'
 import { Card, Empty, SignalBar, Tag } from '@/ui/kit'
+import { MissingContacts } from '@/ui/Contacts'
 import { FindLeads } from '@/ui/SearchPanel'
 
 export function Today() {
@@ -22,6 +23,8 @@ export function Today() {
         <h1>{n ? `${plural(n, 'thing')} ${n === 1 ? 'needs' : 'need'} you today` : 'Nothing needs you right now'}</h1>
         <FindLeads />
       </header>
+
+      <MissingContacts />
 
       <section className="card journey" aria-label="How far your leads got">
         <ol>
