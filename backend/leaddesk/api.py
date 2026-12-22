@@ -21,7 +21,7 @@ POST /outreach/{id}/resolve  a person dealt with a handed-over conversation: res
 
 When DESK_KEY is set, every route but /health needs the header `x-desk-key: <DESK_KEY>`.
 On Vercel DESK_KEY is required, because the leads hold real people's names and emails and a run
-uses up Tavily, Apollo and Hunter credits.
+uses up Tavily, Apollo and Hunter credits. PUBLIC_ACCESS=true turns the check off, for everyone.
 
 Run it locally with: uvicorn leaddesk.api:create_app --factory --port 8000
 """
@@ -131,6 +131,8 @@ def create_app(settings: Settings | None = None, store=None, client=None, desk: 
         return state["store"]
 
     def check_key(x_desk_key: str | None = Header(default=None)):
+        if settings.public_access:
+            return
         if not settings.desk_key:
             if settings.on_vercel:
                 raise HTTPException(503, "Set DESK_KEY in the Vercel project first.")
@@ -193,7 +195,7 @@ def create_app(settings: Settings | None = None, store=None, client=None, desk: 
         return {"crm": "hubspot" if settings.hubspot_key else "local", "tavily": bool(settings.tavily_key), "groq": bool(settings.groq_key), "mail": "gmail" if settings.uses_gmail else "resend" if settings.resend_key else "not set", "sending": not settings.missing_for_sending(), "testMode": settings.test_mode,
                 "apollo": bool(settings.apollo_key), "hunter": bool(settings.hunter_key), "revealEmails": settings.apollo_reveal_emails,
                 "storage": "supabase" if settings.supabase_url and settings.supabase_key else "sqlite",
-                "supabaseKey": key_kind(settings.supabase_key) if settings.supabase_url else "not used", "deskKey": bool(settings.desk_key)}
+                "supabaseKey": key_kind(settings.supabase_key) if settings.supabase_url else "not used", "deskKey": bool(settings.desk_key) and not settings.public_access}
 
     @app.get("/leads", dependencies=[Depends(check_key)])
     def leads():
