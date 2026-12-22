@@ -1,0 +1,15 @@
+import { useSyncExternalStore } from 'react'
+
+export type Screen = 'today' | 'leads' | 'drafts' | 'conversations' | 'performance'
+const SCREENS: Screen[] = ['today', 'leads', 'drafts', 'conversations', 'performance']
+
+export const link = (screen: Screen, id = '') => `#/${screen}${id ? `/${encodeURIComponent(id)}` : ''}`
+export const go = (screen: Screen, id = '') => { location.hash = link(screen, id) }
+
+const watch = (f: () => void) => { addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }
+export function useRoute(): { screen: Screen; id: string } {
+  const [, screen = '', id = ''] = useSyncExternalStore(watch, () => location.hash).split('/')
+  let name = ''
+  try { name = decodeURIComponent(id) } catch { /* a mistyped address */ }
+  return { screen: SCREENS.find((s) => s === screen) ?? 'today', id: name }
+}
