@@ -157,7 +157,8 @@ def create_app(settings: Settings | None = None, store=None, client=None, desk: 
             st = get_store()
             state["desk"] = Desk(Deps(
                 settings, st, make_mail(settings), make_calendar(settings, st),
-                Groq(settings.groq_key, settings.groq_model), now=lambda: datetime.now(timezone.utc), sleep=time.sleep))
+                Groq(settings.groq_key, settings.groq_model), now=lambda: datetime.now(timezone.utc), sleep=time.sleep,
+                second=Groq(settings.groq_key, settings.second_model)))
         return state["desk"]
 
     @asynccontextmanager
@@ -268,7 +269,7 @@ def create_app(settings: Settings | None = None, store=None, client=None, desk: 
         items = [without_inbox({k: v for k, v in r.items() if k not in hidden}) for r in get_store().outreach()]
         demo = settings.test_inbox.endswith(".example")  # how the dashboard knows the demo; that ending is never a real inbox
         return {"items": items, "missing": settings.missing_for_sending(), "testMode": settings.test_mode, "testInbox": settings.test_inbox if settings.test_mode and demo else "",
-                "autoSend": settings.auto_send if settings.test_mode else 0}
+                "autoSend": settings.auto_send if settings.test_mode else 0, "sender": settings.sender_name}
 
     def rejected(lead_id: str) -> bool:
         return any(r["id"] == lead_id and r["action"] == "rejected" for r in get_store().reviews())

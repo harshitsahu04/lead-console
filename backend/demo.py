@@ -181,7 +181,7 @@ def seed(store: Store) -> None:
         said = edit(body) if edit else body
         rec = {"leadId": lead["id"], "company": lead["company"], "contact": lead["contact"]["name"], "title": lead["contact"]["title"], "to": INBOX, "test": True,
                "replyTo": f"{lead['id']}-demo@reply.example", "subject": lead["draft"]["subject"], "approvedAt": ago(days), "status": status, "needs": needs, "state": {**EMPTY_STATE, **(state or {})},
-               "messages": [{"from": "us", "text": said, "at": ago(days)}, *messages], "known": [], "offered": [], "pending": None, "faults": 0, "lastSent": "demo", "lastMessageId": "", "meeting": None, **more}
+               "messages": [{"from": "us", "text": said, "at": ago(days)}, *messages], "known": [m["id"] for m in messages if "id" in m], "offered": [], "pending": None, "faults": 0, "lastSent": "demo", "lastMessageId": "", "meeting": None, **more}
         store.create_outreach(lead["id"], rec, 0)
         made = review(lead, said, why, ago(days))
         store.save_review(lead["id"], made | ({"changes": by_rule(made)} if made["action"] == "edited" else {}))
@@ -195,15 +195,15 @@ def seed(store: Store) -> None:
     opening = lambda b: "\n\n".join([b.split("\n\n")[0], "Your open compliance role made me write. Whoever you hire will spend the first months collecting evidence by hand.", *b.split("\n\n")[2:]])  # noqa: E731
 
     a, b, past = next_slot(1, 15), next_slot(3, 11), NOW - timedelta(days=16)
-    talk("Orbitpay", 4, "booked", them("Good timing. Could we speak this week? Afternoons are best.", 3.2), step("Checked the calendar for open times", 3.19), us(f"Happy to talk.\n\n- {label(a, SETTINGS.timezone)}\n\nDoes that work?", 3.18),
-         them("That works.", 2.6), step(f"Booked {label(a, SETTINGS.timezone)}", 2.59), us(f"You're booked for {label(a, SETTINGS.timezone)}. The invite is attached.", 2.58), state=booked, meeting=meet(a, "orbitpay"))
-    talk("Lendora", 11, "booked", them("Yes, we start ISO 27001 readiness in January. What do you need from us?", 9), step("Checked the calendar for open times", 8.99), us("Nothing to prepare. Here are some times.", 8.98), them("Take the later one.", 6),
-         step(f"Booked {label(b, SETTINGS.timezone)}", 5.99), state=booked, meeting=meet(b, "lendora"), edit=opening, why="Lead with the open role, it is the strongest signal")
+    talk("Orbitpay", 4, "booked", them("Good timing. Could we speak this week? Afternoons are best.", 3.2), step("Checked the calendar for open times", 3.1999), us(f"Happy to talk.\n\n- {label(a, SETTINGS.timezone)}\n\nDoes that work?", 3.1998),
+         them("That works.", 2.6), step(f"Booked {label(a, SETTINGS.timezone)}", 2.5999), us(f"You're booked for {label(a, SETTINGS.timezone)}. The invite is attached.", 2.5997), state=booked, meeting=meet(a, "orbitpay"))
+    talk("Lendora", 11, "booked", them("Yes, we start ISO 27001 readiness in January. What do you need from us?", 9), step("Checked the calendar for open times", 8.9999), us("Nothing to prepare. Here are some times.", 8.9998), them("Take the later one.", 6),
+         step(f"Booked {label(b, SETTINGS.timezone)}", 5.9999), state=booked, meeting=meet(b, "lendora"), edit=opening, why="Lead with the open role, it is the strongest signal")
     talk("Vaultbridge", 24, "booked", them("Happy to chat, we are mid-observation for Type II.", 22), step("Booked a call", 21), state=booked, meeting=meet(past, "vaultbridge"))
     talk("Signalnest", 5, "needs_you", them("Before we talk, can you send your data processing agreement and confirm where our audit evidence is stored?", 0.3), step("Handed to you", 0.29),
          needs="They asked for a data processing agreement and where evidence is stored. That needs a person.", state={"reply_status": "interested"})
     talk("Gridmint", 8, "needs_you", needs="The email bounced. Check the address.", delivery="bounced")
-    talk("Clinica Cloud", 2, "waiting", them("Interesting. Does this cover HIPAA as well, or only SOC 2?", 1.1), step("Answered from the approved facts", 1.09), us("I don't have the detail on that to hand. A 15-minute call would settle it. Would that help?", 1.08),
+    talk("Clinica Cloud", 2, "waiting", them("Interesting. Does this cover HIPAA as well, or only SOC 2?", 1.1), step("Answered from the approved facts", 1.0999), us("I don't have the detail on that to hand. A 15-minute call would settle it. Would that help?", 1.0997),
          state={"reply_status": "interested"}, edit=shorter, why="Less salesy ask")
     talk("Haulwise", 3, "waiting")
     talk("Bluetrellis", 1.3, "waiting")
@@ -213,6 +213,17 @@ def seed(store: Store) -> None:
     talk("Quillstack", 27, "closed", step("No reply for 14 days", 13), state={"crm_logged": True}, edit=shorter, why="Too long for a founder")
     lead = store.lead("formline")
     store.save_review("formline", review(lead, None, "The quote is from an old job post. Check the evidence first.", ago(5)) | {"changes": [{"label": "accuracy", "note": "Used an out-of-date job post"}]})
+
+
+# part of a reply, how the agent's model reads it, how the second one does
+READINGS = [
+    ("data processing agreement", ("needs_more_info", "Asks for a contract document and where evidence is stored before talking.", "Before we talk"),
+     ("hesitant", "Sets conditions before agreeing to a call.", "Before we talk")),
+    ("cover HIPAA", ("needs_more_info", "Asks whether another framework is covered.", "Does this cover HIPAA as well"), ("interested", "Says it is interesting and asks about scope.", "Interesting")),
+    ("signed with another vendor", ("not_interested", "Has already chosen another vendor.", "we signed with another vendor last month"),
+     ("not_interested", "Went with someone else.", "signed with another vendor")),
+    ("mid-observation", ("interested", "Happy to talk while their audit is running.", "Happy to chat"), ("not_interested", "Already has an audit under way.", "we are mid-observation for Type II")),
+]
 
 
 class DemoMail:
@@ -260,7 +271,14 @@ class DemoMail:
 class DemoModel:
     """Follows a short script: offer times when asked, book the one they pick."""
 
+    def __init__(self, second: bool = False):
+        self.second = second
+
     def json(self, system, text, schema, tries=1) -> dict:
+        if "label" in schema["properties"]:
+            reply = json.loads(text)["newestReply"]
+            return next((dict(zip(("label", "reason", "words"), r[2 if self.second else 1], strict=True)) for r in READINGS if r[0] in reply), None) or {
+                "label": "interested", "reason": "Asks for a time to talk or accepts one.", "words": reply.split(". ")[-1]}
         if "hook" not in schema["properties"]:
             raise LLMError("the demo has no language model")  # the plain rules label an edit instead
         lead = json.loads(text)
@@ -312,7 +330,9 @@ def build():
     store = Store(":memory:")
     seed(store)
     calendar = Calendar(store.outreach, "", SETTINGS.timezone)
-    desk = Desk(Deps(SETTINGS, store, DemoMail(), calendar, DemoModel(), now=lambda: datetime.now(timezone.utc), sleep=time.sleep))
+    desk = Desk(Deps(SETTINGS, store, DemoMail(), calendar, DemoModel(), now=lambda: datetime.now(timezone.utc), sleep=time.sleep, second=DemoModel(second=True)))
+    for _ in range(3):
+        desk._understand(60, None)  # the replies made up above
     pipeline.run = demo_run
     return create_app(SETTINGS, store=store, desk=desk)
 

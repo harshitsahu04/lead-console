@@ -45,6 +45,7 @@ class Settings:
     tavily_key: str = ""
     groq_key: str = ""  # writes the drafts and reads the replies
     groq_model: str = "openai/gpt-oss-120b"
+    second_model: str = "openai/gpt-oss-20b"  # reads each reply again, to see where the two disagree
     gmail_address: str = ""  # with an app password, your own Gmail sends and reads instead of Resend
     gmail_password: str = ""
     resend_key: str = ""  # reads the replies: needs Full access
@@ -120,6 +121,7 @@ class Settings:
             tavily_key=env("TAVILY_API_KEY"),
             groq_key=env("GROQ_LLM_KEY"),
             groq_model=env("GROQ_MODEL") or "openai/gpt-oss-120b",
+            second_model=env("GROQ_SECOND_MODEL") or "openai/gpt-oss-20b",
             gmail_address=env("GMAIL_ADDRESS"),
             gmail_password=env("GMAIL_APP_PASSWORD").replace(" ", ""),  # Google shows it in four groups
             resend_key=resend_env("RESEND_FULL_ACCESS_API") or resend_env("RESEND_API_KEY"),

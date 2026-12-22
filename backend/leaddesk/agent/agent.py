@@ -159,6 +159,7 @@ class Deps:
     model: Any
     now: Callable[[], datetime]
     sleep: Callable[[float], None]
+    second: Any = None  # another model, which reads each reply on its own (reading.py)
 
 
 def six(s) -> dict:

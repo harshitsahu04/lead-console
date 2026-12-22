@@ -31,12 +31,26 @@ from ..drafts.reviews import label, review
 from ..llm import LLMError
 from ..mail.mail import MailError, utc
 from .agent import EMPTY_STATE, Deps, HandOver, ReplyRun, deliver, log_outcome
+from .reading import read_reply
 
 LOCK = 280  # seconds; longer than one reply takes, shorter than Vercel's 300-second limit
 KEY_LIFE = timedelta(hours=23)  # Resend remembers a send key for 24 hours
+READINGS = 4  # replies labelled per check: each takes a call to both models, and the free limit is 10 a minute
+READING_TRIES, READ_AGAIN = 5, timedelta(hours=1)
 EMAIL = re.compile(r"[^@\s,;<>\"]+@[^@\s,;<>\"]+\.[^@\s,;<>\"]+")
 UNDELIVERED = {"bounced": "The email bounced. Check the address.", "complained": "They marked the email as spam. Don't write to them again.",
                "suppressed": "Resend didn't deliver the email: this address bounced or complained before.", "failed": "Resend couldn't deliver the email."}
+
+
+def replies_to_read(rec: dict, now: datetime) -> list[dict]:
+    """What a person wrote, that the agent is done with and nobody has labelled yet."""
+    out = []
+    for m, after in zip(rec["messages"], [*rec["messages"][1:], {}], strict=True):
+        r = m.get("reading") or {}
+        if (m["from"] == "them" and m.get("id") in rec["known"] and not r.get("label") and not after.get("text", "").startswith("Automatic reply")
+                and r.get("tries", 0) < READING_TRIES and (not r or now - datetime.fromisoformat(r["at"]) > READ_AGAIN)):
+            out.append(m)
+    return out
 
 
 class NotAllowed(Exception):
@@ -212,7 +226,48 @@ class Desk:
                 self.d.store.save_outreach(rec["leadId"], rec, release=True)
             out["checked"] += 1
             out["changed"] += before != (rec["status"], len(rec["messages"]))
+        try:
+            self._understand(budget - (time.monotonic() - started), only)
+        except Exception:  # only a label is missing; the replies themselves are dealt with
+            logging.getLogger("uvicorn.error").exception("Reading the replies failed")
         return out
+
+    def _understand(self, budget: float, only: set[str] | None) -> None:
+        """Label the replies the agent has dealt with, for the Live results page. Closed conversations too: a no is a reply."""
+        d, started, left = self.d, time.monotonic(), READINGS
+        for item in d.store.outreach():
+            if only is not None and item["leadId"] not in only:
+                continue
+            for m in replies_to_read(item, d.now()):
+                if not left or time.monotonic() - started > budget:
+                    return
+                left -= 1
+                # Marked before the models are asked, so that two dashboards don't both pay for it. The conversation isn't
+                # kept locked meanwhile: a person may want to answer.
+                was = (m.get("reading") or {}).get("tries", 0)
+                tried = {"tries": was + 1, "at": utc(d.now())}
+                if not self._keep_reading(item["leadId"], m["id"], was, tried):
+                    continue
+                messages = [x for x in item["messages"] if x["from"] != "step"]
+                try:
+                    got = read_reply(d.model, d.second, messages[:messages.index(m)], m["text"])
+                except LLMError:
+                    return  # most likely the limit; it's tried again later
+                self._keep_reading(item["leadId"], m["id"], was + 1, tried | got)
+
+    def _keep_reading(self, lead_id: str, message_id: str, was: int, reading: dict) -> bool:
+        """Whether it was saved: not when someone else has tried since `was`."""
+        for n in range(4):
+            if n:
+                self.d.sleep(2)
+            if rec := self.d.store.claim_outreach(lead_id, LOCK):
+                m = next((x for x in rec["messages"] if x.get("id") == message_id), None)
+                ours = m is not None and (m.get("reading") or {}).get("tries", 0) == was
+                if ours:
+                    m["reading"] = reading
+                self.d.store.save_outreach(lead_id, rec, release=True)
+                return ours
+        return False
 
     def _read(self, rec: dict) -> None:
         if rec.get("booking"):

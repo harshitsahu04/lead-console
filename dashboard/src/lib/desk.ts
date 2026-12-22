@@ -1,6 +1,6 @@
 /** Everything the screens show that the backend doesn't send as such, worked out from its records. */
 import { bandOf, score } from './rubrics'
-import type { Lead, Outreach, Review, Run, Talk } from './types'
+import type { Lead, Message, Outreach, Review, Run, Stance, Talk } from './types'
 
 export type LeadStatus = 'needs_you' | 'draft' | 'failed' | 'sending' | 'waiting' | 'booked' | 'met' | 'closed' | 'rejected' | 'no_contact' | 'borderline' | 'drop'
 export const LEAD_STATUS: Record<LeadStatus, { label: string; tone: Tone }> = {
@@ -143,3 +143,75 @@ export function learning(reviews: Review[]) {
 
 /** The part of a lead's contact note that says a provider refused or didn't answer; '' when it simply knew nobody. */
 export const contactTrouble = (l: Lead) => /(?:Apollo|Hunter) (?:answered|didn't answer).*?\.(?= [A-Z]|$)/.exec(l.contactNote ?? '')?.[0] ?? ''
+
+// --- the Live results page ---
+
+/** In order: the disagreement score is a distance along this line. */
+export const STANCES: { id: Stance; label: string; tone: Tone }[] = [
+  { id: 'interested', label: 'Interested', tone: 'good' },
+  { id: 'needs_more_info', label: 'Needs more info', tone: 'gold' },
+  { id: 'hesitant', label: 'Hesitant', tone: 'plain' },
+  { id: 'not_interested', label: 'Not interested', tone: 'bad' },
+]
+export const stance = (id: Stance) => STANCES.find((s) => s.id === id)!
+
+const isAuto = (after?: Message) => after?.from === 'step' && AUTO.test(after.text)
+export interface Reply { talk: Talk; m: Message }
+/** What people wrote back, oldest first, without automatic replies. */
+export const replies = (talks: Talk[]): Reply[] =>
+  talks.flatMap((talk) => talk.messages.filter((m, i) => m.from === 'them' && !isAuto(talk.messages[i + 1])).map((m) => ({ talk, m }))).sort((a, b) => Date.parse(a.m.at) - Date.parse(b.m.at))
+
+const TOO_LONG = 60 * 60_000
+/** Milliseconds from each reply to the agent's answer. A person's answer doesn't count: that follows a hand-over, or takes over an hour. */
+export function answerTimes(talks: Talk[]): number[] {
+  const out: number[] = []
+  for (const t of talks) {
+    let since = 0
+    for (const m of t.messages) {
+      if (m.from === 'them') since = Date.parse(m.at)
+      else if (m.from === 'step') { if (AUTO.test(m.text) || /^(Handed|You )/.test(m.text)) since = 0 }
+      else if (since) { const took = Date.parse(m.at) - since; if (took >= 0 && took < TOO_LONG) out.push(took); since = 0 }
+    }
+  }
+  return out
+}
+export const mean = (all: number[]) => (all.length ? all.reduce((a, b) => a + b, 0) / all.length : null)
+
+export interface LogLine { at: string; talk: Talk; strong?: string; text: string; tone: Tone }
+/** What the agent did, newest first, including when it chose to stay silent. */
+export function actionLog(talks: Talk[]): LogLine[] {
+  const out: LogLine[] = []
+  for (const talk of talks) {
+    const to = talk.company
+    let first = true
+    talk.messages.forEach((m, i) => {
+      const add = (at: string, text: string, tone: Tone = 'quiet', strong?: string) => out.push({ at, talk, text, tone, strong })
+      if (m.from === 'us') {
+        add(m.at, first ? `Sent the first email to ${to}` : `Replied to ${to}`, 'plain')
+        first = false
+      } else if (m.from === 'them') {
+        if (isAuto(talk.messages[i + 1])) return
+        add(m.at, `${talk.contact} at ${to} replied`, 'gold')
+        if (m.reading?.label) add(m.reading.at, `Read the reply from ${to}: ${stance(m.reading.label).label.toLowerCase()}`)
+      } else if (/^Not interested:/.test(m.text)) add(m.at, ` to ${to}: a clear no`, 'bad', 'Deliberately did not reply')
+      else if (/^No answer needed:/.test(m.text)) add(m.at, ` to ${to}: ${m.text.slice(18).trim()}`, 'quiet', 'Deliberately did not reply')
+      else add(m.at, `${m.text} (${to})`, /^Booked/.test(m.text) ? 'good' : 'quiet')
+    })
+  }
+  return out.reverse().sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+}
+
+export function inviteState(t: Talk): { label: string; tone: Tone } {
+  const said = t.messages.filter((m) => m.from === 'step').map((m) => m.text)
+  if (said.some((s) => s.startsWith('They declined'))) return { label: 'Declined', tone: 'bad' }
+  if (said.some((s) => s.startsWith('They accepted'))) return { label: 'Accepted', tone: 'good' }
+  return { label: 'Sent', tone: 'good' }
+}
+
+/** The text cut around the quote, so it can be marked; null when it isn't there. Line breaks, case and curly quotes may differ. */
+export function around(text: string, quote?: string): [string, string, string] | null {
+  if (!quote) return null
+  const words = quote.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/'/g, "['\u2018\u2019]").replace(/"/g, '["\u201c\u201d]'))
+  const hit = new RegExp(words.join('\\s+'), 'i').exec(text)
+  return hit ? [text.slice(0, hit.index), hit[0], text.slice(hit.index + hit[0].length)] : null
+}
