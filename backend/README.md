@@ -169,6 +169,11 @@ Leads found before this get it when you press "Rewrite with AI".
 hook, angle, cta, proof, tone, length or accuracy. If the model can't answer, plain rules label an edit's hook, ask and length. The five corrections most like a new lead (same
 role first, then same stage) go to the model before it writes the draft.
 
+**Reading the replies.** Once the agent has dealt with a reply, two models label it on their own (`agent/reading.py`): interested, needs
+more info, hesitant or not interested, with a reason and the words that decided it, kept only if they are really in the reply. `GROQ_SECOND_MODEL`
+is the second one. The disagreement score is how far apart the two labels are in that order, from 0 to 1. It is only shown; the agent doesn't use it.
+It takes one request to each model per reply, and replies from before this are labelled at the next checks.
+
 **Test mode** is on unless `OUTREACH_TEST_MODE=false`. A conversation keeps the address it started with, so turning test
 mode off never moves a test conversation to the real person.
 

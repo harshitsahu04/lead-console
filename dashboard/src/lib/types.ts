@@ -35,7 +35,12 @@ export interface Lead {
   draft?: Draft | null
 }
 
-export interface Message { from: 'us' | 'them' | 'step'; text: string; at: string; id?: string; by?: string }
+/** Where a reply stands, in order from wanting to meet to a clear no. The same order as backend/leaddesk/agent/reading.py. */
+export type Stance = 'interested' | 'needs_more_info' | 'hesitant' | 'not_interested'
+interface Read { label: Stance; reason: string; words: string }
+/** Two models' labels for one reply. Without a label it was tried and didn't work yet; without a score the second model didn't answer. */
+export interface Reading extends Partial<Read> { at: string; tries: number; second?: Read; score?: number }
+export interface Message { from: 'us' | 'them' | 'step'; text: string; at: string; id?: string; by?: string; reading?: Reading }
 export type TalkStatus = 'sending' | 'failed' | 'waiting' | 'needs_you' | 'booked' | 'closed'
 export interface Talk {
   leadId: string
@@ -54,7 +59,7 @@ export interface Talk {
   run?: number
   meeting: { start: string; end: string; label: string; meet?: string } | null
 }
-export interface Outreach { items: Talk[]; missing: string[]; testMode: boolean; testInbox: string; autoSend: number }
+export interface Outreach { items: Talk[]; missing: string[]; testMode: boolean; testInbox: string; autoSend: number; sender?: string }
 
 export interface Review {
   id: string

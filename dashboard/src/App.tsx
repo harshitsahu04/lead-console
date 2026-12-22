@@ -1,9 +1,10 @@
-import { CalendarCheck2, ChartNoAxesColumn, Building2, FilePen, MessagesSquare, RefreshCw } from 'lucide-react'
+import { CalendarCheck2, ChartNoAxesColumn, Building2, FilePen, MessagesSquare, Radio, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiAddress, deskKey, sendableKey } from './lib/api'
 import { Conversations } from './screens/Conversations'
 import { Drafts } from './screens/Drafts'
 import { Leads } from './screens/Leads'
+import { Live } from './screens/Live'
 import { Performance } from './screens/Performance'
 import { Today } from './screens/Today'
 import { useDesk } from './state'
@@ -17,6 +18,7 @@ const NAV: { id: Screen; label: string; Icon: typeof Building2 }[] = [
   { id: 'drafts', label: 'Drafts', Icon: FilePen },
   { id: 'conversations', label: 'Conversations', Icon: MessagesSquare },
   { id: 'performance', label: 'Performance', Icon: ChartNoAxesColumn },
+  { id: 'live', label: 'Live results', Icon: Radio },
 ]
 
 export function App() {
@@ -56,6 +58,7 @@ export function App() {
         {screen === 'drafts' && <Drafts id={id} />}
         {screen === 'conversations' && <Conversations id={id} />}
         {screen === 'performance' && <Performance tab={id} />}
+        {screen === 'live' && <Live id={id} />}
       </main>
       <div className="toasts" role="status">{d.toasts.map((t) => <div key={t.id} className={t.bad ? 'toast toast-bad' : 'toast'}>{t.text}</div>)}</div>
     </div>

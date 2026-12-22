@@ -7,6 +7,10 @@ export const day = (at: string | number) => date.format(new Date(at))
 export const fullDay = (at: string | number) => dated.format(new Date(at))
 export const time = (at: string | number) => clock.format(new Date(at))
 export const dayName = (at: string | number) => weekday.format(new Date(at))
+const exact = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+/** To the second today, else the date and time. */
+export const stamp = (at: string, now = Date.now()) => (new Date(at).toDateString() === new Date(now).toDateString() ? exact.format(new Date(at)) : moment(at))
+export const took = (ms: number) => { const s = Math.round(ms / 1000); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}` }
 export const moment = (at: string | number) => `${day(at)}, ${time(at)}`
 
 export function ago(at: string, now = Date.now()): string {
