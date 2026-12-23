@@ -23,7 +23,7 @@ ANSWER = ("send_answer", {"message": "Shall we talk?"})
 def w():
     w = World(desk_key="key")
     w.gmail = FakeGmail()
-    w.deps.mail = Gmail(ME, PASSWORD, "Nitin", w.gmail.smtp, w.gmail.imap)
+    w.deps.mail = Gmail(ME, PASSWORD, "Harshit", w.gmail.smtp, w.gmail.imap)
     return w.started()
 
 
@@ -60,8 +60,8 @@ def answers(w):
 def test_listening_names_only_what_is_new(w):
     with w.deps.mail.listen() as new:
         assert new() == set()
-        w.gmail.reply("nitin+x@gmail.example", "Hi")
-        assert new() == {"nitin+x@gmail.example"} and new() == set()
+        w.gmail.reply("harshit+x@gmail.example", "Hi")
+        assert new() == {"harshit+x@gmail.example"} and new() == set()
 
 
 def test_a_reply_is_answered_right_away(w, watching):

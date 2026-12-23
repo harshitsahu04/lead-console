@@ -25,7 +25,7 @@ class Model:
 
 def test_the_model_writes_from_the_evidence_only():
     m = Model({"subject": "Your SOC 2\naudit", "body": "You wrote that the audit is in progress.", "hook": "SOC 2 audit under way"})
-    assert write(LEAD, "Nitin", m, print) == {"subject": "Your SOC 2 audit", "body": "Hi Meera,\n\nThis is about Sprinto for Payrail.\n\nYou wrote that the audit is in progress.\n\nBest,\nNitin", "hook": "SOC 2 audit under way"}
+    assert write(LEAD, "Harshit", m, print) == {"subject": "Your SOC 2 audit", "body": "Hi Meera,\n\nThis is about Sprinto for Payrail.\n\nYou wrote that the audit is in progress.\n\nBest,\nHarshit", "hook": "SOC 2 audit under way"}
     given = json.loads(m.asked[0])
     assert given["evidence"] == [{"signal": "compliance", "strength": "strong", "quote": "Our SOC 2 audit is in progress."}] and "pastReviews" not in given
     assert "meera@payrail.io" not in m.asked[0]  # the address isn't needed to write the email
@@ -33,16 +33,16 @@ def test_the_model_writes_from_the_evidence_only():
 
 def test_template_when_the_model_is_missing_or_fails():
     lines = []
-    assert write(LEAD, "Nitin", None, lines.append)["hook"] == "Compliance work under way"
-    assert write(LEAD, "Nitin", Model(LLMError("the Groq key was refused")), lines.append)["hook"] == "Compliance work under way" and "key was refused" in lines[0]
-    assert write(LEAD, "Nitin", Model({"subject": " ", "body": "x", "hook": "y"}), lines.append)["body"].startswith("Hi Meera,")
+    assert write(LEAD, "Harshit", None, lines.append)["hook"] == "Compliance work under way"
+    assert write(LEAD, "Harshit", Model(LLMError("the Groq key was refused")), lines.append)["hook"] == "Compliance work under way" and "key was refused" in lines[0]
+    assert write(LEAD, "Harshit", Model({"subject": " ", "body": "x", "hook": "y"}), lines.append)["body"].startswith("Hi Meera,")
 
 
 def test_every_draft_names_the_company():
     from leaddesk.drafts.draft import HOOK_ORDER, draft, name_company
 
     for hook in HOOK_ORDER:
-        body = draft(LEAD | {"signals": {k: {"verdict": "strong" if k == hook else "none", "evidence": "x"} for k in HOOK_ORDER}}, "Nitin")["body"]
+        body = draft(LEAD | {"signals": {k: {"verdict": "strong" if k == hook else "none", "evidence": "x"} for k in HOOK_ORDER}}, "Harshit")["body"]
         assert body.count("Payrail") >= 1 and body.startswith("Hi Meera,")
     assert name_company("Hi A,\n\nI saw payrail's site.", "Payrail") == "Hi A,\n\nI saw payrail's site."
     assert "about Sprinto for Rail." in name_company("Hi A,\n\nPayrail is hiring.", "Rail")  # inside another word doesn't count
@@ -52,7 +52,7 @@ def test_every_draft_names_the_company():
 def test_a_certified_company_is_never_told_it_lacks_a_certificate():
     named = "We are SOC 2 Type II certified."
     lead = LEAD | {"certified": True, "signals": LEAD["signals"] | {"certGap": {"verdict": "strong", "evidence": named}}}
-    made = write(lead, "Nitin", None, print)
+    made = write(lead, "Harshit", None, print)
     assert named in made["body"] and "current" in made["subject"] and "couldn't see" not in made["body"]
     assert facts(lead)["alreadyCertified"] is True and facts(LEAD)["alreadyCertified"] is False
 
@@ -84,7 +84,7 @@ def rewriting(answer, **more):
 def test_a_waiting_draft_can_be_rewritten():
     w, t = rewriting({"subject": "New", "body": "Better.", "hook": "SOC 2 audit"})
     r = t.post("/leads/payrail/draft")
-    assert r.status_code == 200 and r.json()["body"] == "Hi Meera,\n\nThis is about Sprinto for Payrail.\n\nBetter.\n\nBest,\nNitin" and w.store.lead("payrail")["draft"] == r.json()
+    assert r.status_code == 200 and r.json()["body"] == "Hi Meera,\n\nThis is about Sprinto for Payrail.\n\nBetter.\n\nBest,\nHarshit" and w.store.lead("payrail")["draft"] == r.json()
 
 
 def test_a_rewrite_that_fails_keeps_the_old_draft_and_says_why():

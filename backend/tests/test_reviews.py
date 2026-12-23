@@ -41,7 +41,7 @@ def test_the_model_sees_them_before_writing():
 
     signals = {k: {"verdict": "none"} for k in ["enterprise", "compliance", "growth", "certGap", "sensitive", "cloud"]}
     lead = {**LEAD, "oneLiner": "x", "fundedOn": "2026-12-01", "headcount": None, "signals": signals}
-    write(lead, "Nitin", Model(), print, [review(LEAD, None, "Never promise a date", AT)])
+    write(lead, "Harshit", Model(), print, [review(LEAD, None, "Never promise a date", AT)])
     system, facts = asked[0]
     assert facts["pastReviews"] == [{"draft": "a b c d", "sent": None, "why": "Never promise a date"}] and "pastReviews" in system
 

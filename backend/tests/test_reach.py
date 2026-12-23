@@ -30,7 +30,7 @@ def desk():
 
         store = Store(":memory:")
         store.save_lead(1, "payrail", LEAD)
-        settings = Settings(**{"apollo_key": "a", "hunter_key": "h", "sender_name": "Nitin", **keys})
+        settings = Settings(**{"apollo_key": "a", "hunter_key": "h", "sender_name": "Harshit", **keys})
         return TestClient(create_app(settings, store, httpx.Client(transport=httpx.MockTransport(answer)))), store
     return make
 

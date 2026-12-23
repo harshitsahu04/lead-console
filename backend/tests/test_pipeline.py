@@ -94,7 +94,7 @@ def handler(calls: list):
 
 
 def settings(tmp_path) -> Settings:
-    return Settings(tavily_key="tvly-test", apollo_key="ap-test", db_path=tmp_path / "t.db", sender_name="Nitin", request_delay=0)
+    return Settings(tavily_key="tvly-test", apollo_key="ap-test", db_path=tmp_path / "t.db", sender_name="Harshit", request_delay=0)
 
 
 def test_full_run(tmp_path):
@@ -121,7 +121,7 @@ def test_full_run(tmp_path):
     assert s["certGap"]["verdict"] == "strong" and s["certGap"]["source"] == "https://payrail.io/security"
     assert p["contact"] == {"name": "Meera Shah", "title": "Head of Security", "email": "meera@payrail.io", "rung": 1, "foundBy": "Apollo"}
     assert p["headcount"] == 180
-    assert p["draft"]["body"].startswith("Hi Meera,") and p["draft"]["body"].endswith("Nitin")
+    assert p["draft"]["body"].startswith("Hi Meera,") and p["draft"]["body"].endswith("Harshit")
     assert len(p["fetches"]) <= 5
 
     c = leads["certly"]

@@ -20,13 +20,13 @@ from fakes import DOMAIN, NOW, RESTRICTED, FakeResend, ScriptedModel
 MEERA, INBOX = "meera@payrail.io", "tester@inbox.example"
 THU_3PM, FRI_1030 = "2026-12-24T15:00:00+05:30", "2026-12-25T10:30:00+05:30"
 LEAD = {"id": "payrail", "company": "Payrail", "sector": "Payroll software", "stage": "Series B", "certified": False,
-        "draft": {"subject": "Your SOC 2 audit", "body": "Hi Meera,\n\nWould a call help?\n\nBest,\nNitin", "hook": "SOC 2 audit"}, "contact": {"name": "Meera Shah", "title": "Head of Security", "email": MEERA, "rung": 1}}
+        "draft": {"subject": "Your SOC 2 audit", "body": "Hi Meera,\n\nWould a call help?\n\nBest,\nHarshit", "hook": "SOC 2 audit"}, "contact": {"name": "Meera Shah", "title": "Head of Security", "email": MEERA, "rung": 1}}
 
 
 class World:
     def __init__(self, **settings):
         self.time = NOW
-        self.settings = Settings(**{"resend_key": "re_test", "reply_domain": DOMAIN, "groq_key": "k", "sender_name": "Nitin", "test_mode": False, **settings})
+        self.settings = Settings(**{"resend_key": "re_test", "reply_domain": DOMAIN, "groq_key": "k", "sender_name": "Harshit", "test_mode": False, **settings})
         self.store = Store(":memory:")
         self.store.save_lead(1, "payrail", LEAD)
         self.g = FakeResend(lambda: self.time)
@@ -152,7 +152,7 @@ def test_interested_then_picks_an_offered_time(w):
                           "meeting_status": "pending_confirmation", "crm_logged": False}
     mail = w.g.sent()[-1]
     assert mail["to"] == MEERA and mail["subject"] == "Re: Your SOC 2 audit" and mail["reply_to"] == w.rec["replyTo"] and mail["headers"]["In-Reply-To"] == "<in1@mail>"
-    assert "Hi Meera," in mail["text"] and "- Tue 22 Dec, 10:30 am IST" in mail["text"] and mail["text"].strip().endswith("Nitin")
+    assert "Hi Meera," in mail["text"] and "- Tue 22 Dec, 10:30 am IST" in mail["text"] and mail["text"].strip().endswith("Harshit")
 
     pick = r["state"]["times_proposed"][1]
     r = w.says("The second one works.", ("check_calendar", {"start": pick}), ("book_meeting", {"start": pick}))
@@ -306,9 +306,9 @@ def test_a_booked_slot_is_not_offered_to_the_next_lead(w):
 
 
 def test_you_get_a_copy_of_the_invite():
-    w = World(desk_email="nitin@desk.example").started()
+    w = World(desk_email="harshit@desk.example").started()
     w.says("Thursday 3", BOOK)
-    assert [m["to"] for m in w.g.sent()[1:]] == [MEERA, "nitin@desk.example"] and len(w.g.invites()) == 2
+    assert [m["to"] for m in w.g.sent()[1:]] == [MEERA, "harshit@desk.example"] and len(w.g.invites()) == 2
 
 
 def test_crash_after_sending_is_picked_up_next_time(w, monkeypatch):
