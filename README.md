@@ -44,7 +44,7 @@ Leave `OUTREACH_TEST_MODE` on until you mean to email real people. API keys belo
 | Screen | What it is for |
 |---|---|
 | Today | What needs you, how far leads got, next meetings, activity |
-| Shortlisting | Every company the searches looked at, and why each was chosen, borderline or turned down |
+| Shortlisting | Every company the searches looked at, and why each was chosen, borderline or turned down. Pick one search to see only the companies it scraped; a running search lists them as it goes |
 | Leads | Every company with its score, the quotes behind it, and the contact |
 | Drafts | Edit, approve, reject or rewrite. Decided drafts show what changed |
 | Conversations | Email threads, what the agent made of each reply, handovers, meetings |

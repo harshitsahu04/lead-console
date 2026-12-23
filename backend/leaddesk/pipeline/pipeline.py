@@ -102,7 +102,8 @@ def handle(news: dict, settings: Settings, store, run_id: int, client: httpx.Cli
             log(f"{name}: Tavily search failed ({e}); trying the obvious addresses")
             return []
 
-    # 1. Find the company's own website.
+    # 1. Find the company's own website. The dashboard lists the companies of a search from this line and the one that ends each company.
+    log(f"{name}: opening its website")
     with timed(stats, "site"):
         domain, home = find_website(news, web, search)
     if not domain or not home:

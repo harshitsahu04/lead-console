@@ -2,9 +2,9 @@ import { Check as Tick, CircleHelp, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/api'
 import type { Tone } from '@/lib/desk'
-import { fullDay, plural } from '@/lib/format'
+import { fullDay, moment, plural } from '@/lib/format'
 import { bandFor, type Band } from '@/lib/rubrics'
-import { checks, DECISION, dropped, whyLead, type Check, type Dropped } from '@/lib/shortlist'
+import { checks, DECISION, dropped, nameKey, scraped, whyLead, type Check, type Dropped } from '@/lib/shortlist'
 import type { Run } from '@/lib/types'
 import { useDesk, type Row } from '@/state'
 import { go, link } from '@/ui/go'
@@ -44,12 +44,21 @@ export function Shortlist({ id }: { id: string }) {
   const { read, loading, failed } = useLogs(runs)
   const [band, setBand] = useState<Band | 'all'>('all')
   const [text, setText] = useState('')
+  const [search, setSearch] = useState(0) // 0 is all of them
   const early = useMemo(() => dropped(read, leads), [read, leads])
-  const items: Item[] = [
+  const one = read.find((r) => r.id === search)
+  const all: Item[] = [
     ...[...rows].sort((a, b) => ORDER[bandFor(a.lead)] - ORDER[bandFor(b.lead)] || b.score - a.score || a.lead.company.localeCompare(b.lead.company))
       .map((row) => ({ id: row.lead.id, company: row.lead.company, band: bandFor(row.lead), why: whyLead(row.lead), sub: `${row.lead.stage}, ${row.lead.sector}`, row })),
     ...early.map((drop) => ({ id: drop.id, company: drop.company, band: 'drop' as const, why: drop.why, sub: STEP[drop.step], drop })),
   ]
+  // One search: only the companies whose websites it opened, with how each ended in that search.
+  const items: Item[] = one ? scraped(one.log ?? []).map((c) => {
+    const saved = c.state === 'scored' && all.find((i) => i.row && nameKey(i.company) === c.key)
+    if (saved) return saved
+    const why = c.why ?? (c.state === 'scored' ? `Scored ${c.score}, but it isn't in the list of leads now` : 'The search ended before it was finished')
+    return { id: `dropped-${c.key}`, company: c.company, band: c.band ?? 'drop', why, sub: STEP.website, drop: { id: `dropped-${c.key}`, company: c.company, step: 'website', why, domain: c.domain, at: one.startedAt, run: one.id } }
+  }) : all
   const q = text.trim().toLowerCase()
   const base = items.filter((i) => !q || [i.company, i.why, i.sub].some((x) => x.toLowerCase().includes(q)))
   const shown = base.filter((i) => band === 'all' || i.band === band)
@@ -68,6 +77,10 @@ export function Shortlist({ id }: { id: string }) {
       <section className="card tiles" aria-label="From story to chosen">{tiles.map((t) => <div key={t.label}><span className="tile-l">{t.label}</span><b>{t.value}</b><span className="sub">{t.note}</span></div>)}</section>
       <div className="tools">
         <Segments label="Decision" value={band} onChange={setBand} options={[{ value: 'all', label: 'All', count: base.length }, ...(['qualify', 'review', 'drop'] as const).map((b) => ({ value: b, label: DECISION[b], count: n(b) }))]} />
+        <select value={one ? search : 0} onChange={(e) => { setSearch(Number(e.target.value)); if (id) go('shortlist') }} aria-label="Search the companies came from">
+          <option value={0}>All searches</option>
+          {read.map((r) => <option key={r.id} value={r.id}>{moment(r.startedAt)}: {plural(scraped(r.log ?? []).length, 'company', 'companies')} checked</option>)}
+        </select>
         <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Company or reason" aria-label="Search companies and reasons" />
         {loading && <span className="note" role="status">Loading the companies dropped early</span>}
         {failed && <span className="error" role="alert">Some dropped companies couldn't be loaded. Reload to try again.</span>}

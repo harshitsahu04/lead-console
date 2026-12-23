@@ -171,6 +171,11 @@ def seed(store: Store) -> None:
             "ms/news": 5200, "times/news": 1, "ms/site": 9000 + n * 400, "times/site": 5, "ms/pages": 16000, "times/pages": 4, "ms/contact": 3900, "times/contact": 3, "ms/draft": 5800 * max(fit, 1), "times/draft": fit}
         error = "Tavily didn't answer (ReadTimeout)" if failed else None
         store.log(n, "Demo data: this run is made up")
+        for x in found:
+            points = rubrics.score(x["signals"])
+            store.log(n, f"{x['company']} ({x['domain']}): {points}, {rubrics.band(points)}")
+        if not failed:
+            store.log(n, "Fernhollow: couldn't confirm its website, skipped")
         store.finish_run(n, "failed" if failed else "done", stats, error)
         begun = NOW - timedelta(days=days)
         store._exec("UPDATE runs SET started_at=?, finished_at=? WHERE id=?", (begun.isoformat(), (begun + timedelta(seconds=9 if failed else 48 + n * 7)).isoformat(), n))
@@ -317,7 +322,7 @@ def demo_run(settings, store, run_id, client=None) -> None:
         if store.lead(lead["id"]):
             say(f"{lead['company']}: already in your list, skipped")
             continue
-        say(f"{lead['company']}: reading {lead['domain']}")
+        say(f"{lead['company']}: opening its website")
         points = rubrics.score(lead["signals"])
         store.save_lead(run_id, lead["id"], lead)
         saved, fit = saved + 1, fit + bool(lead.get("draft"))
