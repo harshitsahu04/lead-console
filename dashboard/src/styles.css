@@ -178,6 +178,19 @@ textarea { resize: vertical; line-height: 1.6; }
 .facts dd { overflow-wrap: anywhere; }
 .line { display: block; }
 
+/* shortlisting */
+.short-table tbody tr { cursor: pointer; }
+.short-table td { vertical-align: top; padding-top: 10px; padding-bottom: 10px; }
+.short-table .why-cell { min-width: 240px; color: #4c473c; overflow-wrap: anywhere; }
+.short-table .row-score { height: 20px; }
+.checks { display: grid; gap: 9px; }
+.checks li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; align-items: start; }
+.checks svg { margin-top: 2px; }
+.checks .yes { color: var(--good); }
+.checks .no-mark { color: var(--bad); }
+.checks .unknown { color: var(--soft); }
+.checks .sub { overflow-wrap: anywhere; }
+
 /* drafts and conversations */
 .desk { display: grid; grid-template-columns: 232px minmax(0, 1fr) 292px; gap: 16px; align-items: start; }
 .list-card { max-height: calc(100dvh - 130px); overflow-y: auto; }
@@ -413,7 +426,7 @@ mark { background: #f3dfa9; color: inherit; border-radius: 2px; box-shadow: 0 0 
   .shell { grid-template-columns: minmax(0, 1fr); }
   .nav { position: fixed; inset: auto 0 0; height: auto; z-index: 4; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); }
   .brand, .nav-foot { display: none; }
-  .nav ul { grid-template-columns: repeat(6, 1fr); }
+  .nav ul { grid-template-columns: repeat(7, minmax(62px, 1fr)); overflow-x: auto; }
   .nav a { flex-direction: column; gap: 2px; padding: 7px 0 5px; font-size: 10.5px; letter-spacing: -0.02em; white-space: nowrap; position: relative; }
   .nav a b { position: absolute; top: 2px; left: 56%; margin: 0; padding: 0 5px; line-height: 16px; font-size: 11px; }
   .main { padding: 16px 14px 90px; }

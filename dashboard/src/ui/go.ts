@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
-export type Screen = 'today' | 'leads' | 'drafts' | 'conversations' | 'performance' | 'live'
-const SCREENS: Screen[] = ['today', 'leads', 'drafts', 'conversations', 'performance', 'live']
+export type Screen = 'today' | 'shortlist' | 'leads' | 'drafts' | 'conversations' | 'performance' | 'live'
+const SCREENS: Screen[] = ['today', 'shortlist', 'leads', 'drafts', 'conversations', 'performance', 'live']
 
 export const link = (screen: Screen, id = '') => `#/${screen}${id ? `/${encodeURIComponent(id)}` : ''}`
 export const go = (screen: Screen, id = '') => { location.hash = link(screen, id) }

@@ -2,11 +2,12 @@ import { ArrowDown, ArrowUp, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { LEAD_STATUS } from '@/lib/desk'
 import { fullDay, plural } from '@/lib/format'
-import { BAND, bandFor, points, SIGNALS, type Band } from '@/lib/rubrics'
+import { BAND, bandFor, type Band } from '@/lib/rubrics'
 import { useDesk, type Row } from '@/state'
 import { go, link } from '@/ui/go'
 import { Card, Empty, Out, Segments, SignalBar, Tag } from '@/ui/kit'
 import { AddContact, FindContact, MissingContacts } from '@/ui/Contacts'
+import { Evidence } from '@/ui/Evidence'
 import { FindLeads } from '@/ui/SearchPanel'
 
 type Sort = 'score' | 'fundedOn' | 'company'
@@ -66,7 +67,6 @@ export function Leads({ id }: { id: string }) {
   )
 }
 
-const WORD = { strong: 'Strong', partial: 'Partial', none: 'Not found' }
 function Detail({ row }: { row: Row }) {
   const { lead, score, status, talk } = row
   const c = lead.contact
@@ -84,18 +84,7 @@ function Detail({ row }: { row: Row }) {
       {!c?.email && !talk && <div className="pair"><FindContact lead={lead} /><AddContact lead={lead} /></div>}
 
       <h3>Why this score</h3>
-      <ul className="evidence">
-        {SIGNALS.map((s) => {
-          const e = lead.signals[s.id]
-          const v = e?.verdict ?? 'none'
-          return (
-            <li key={s.id} className={`ev-${v}`}>
-              <span className="ev-top"><span>{s.label}</span><span className="note">{WORD[v]}, {points(s.weight, v)} of {s.weight}</span></span>
-              {e?.evidence && <blockquote>{e.evidence} {e.source && <Out href={e.source}>Source</Out>}</blockquote>}
-            </li>
-          )
-        })}
-      </ul>
+      <Evidence lead={lead} />
 
       <h3>Contact</h3>
       {c ? (

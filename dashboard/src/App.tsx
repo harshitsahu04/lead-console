@@ -1,4 +1,4 @@
-import { CalendarCheck2, ChartNoAxesColumn, Building2, FilePen, MessagesSquare, Radio, RefreshCw } from 'lucide-react'
+import { CalendarCheck2, ChartNoAxesColumn, Building2, FilePen, ListFilter, MessagesSquare, Radio, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiAddress, deskKey, sendableKey } from './lib/api'
 import { Conversations } from './screens/Conversations'
@@ -6,6 +6,7 @@ import { Drafts } from './screens/Drafts'
 import { Leads } from './screens/Leads'
 import { Live } from './screens/Live'
 import { Performance } from './screens/Performance'
+import { Shortlist } from './screens/Shortlist'
 import { Today } from './screens/Today'
 import { useDesk } from './state'
 import { link, useRoute, type Screen } from './ui/go'
@@ -14,6 +15,7 @@ import { SearchPanel } from './ui/SearchPanel'
 
 const NAV: { id: Screen; label: string; Icon: typeof Building2 }[] = [
   { id: 'today', label: 'Today', Icon: CalendarCheck2 },
+  { id: 'shortlist', label: 'Shortlisting', Icon: ListFilter },
   { id: 'leads', label: 'Leads', Icon: Building2 },
   { id: 'drafts', label: 'Drafts', Icon: FilePen },
   { id: 'conversations', label: 'Conversations', Icon: MessagesSquare },
@@ -54,6 +56,7 @@ export function App() {
         {d.mailProblem && <p className="banner" role="alert">{d.mailProblem}</p>}
         <SearchPanel />
         {screen === 'today' && <Today />}
+        {screen === 'shortlist' && <Shortlist id={id} />}
         {screen === 'leads' && <Leads id={id} />}
         {screen === 'drafts' && <Drafts id={id} />}
         {screen === 'conversations' && <Conversations id={id} />}
