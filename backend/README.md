@@ -60,6 +60,7 @@ No key is required to run it: without Tavily the RSS feeds supply the news, and 
 `leaddesk/scraper/scraper.py` is our own: it fetches pages and turns the HTML into text and links, using only Python's standard HTML
 parser. It names itself, obeys robots.txt and Crawl-delay, tries a slow or busy site once more, stops at 3 MB, and only talks
 to public addresses. It doesn't run JavaScript, so a site that is blank without it is skipped, and so is one that refuses bots.
+When that happens to a security or trust page, the lead says it's unknown whether they're certified, and the draft says nothing about it.
 
 ## HubSpot
 

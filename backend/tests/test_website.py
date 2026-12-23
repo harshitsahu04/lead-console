@@ -39,6 +39,30 @@ def test_a_namesake_in_another_business_is_not_picked():
     assert find_website(NEWS, sites, None) == (None, None)
 
 
+NORTHWOOD = {"name": "Northwood", "key": "northwood", "sector": "B2B software", "title": "Northwood closes $375M Series C raise for space network ambitions",
+             "summary": "The antenna maker, which also counts In-Q-Tel as an investor, plans to support its team and development over the next three years."}
+TILLS = "Northwood Software. Stock control for retail. We also support your team, with years of development, which counts."
+SPACE = "Northwood is building a ground network for space missions"
+
+
+def test_a_search_result_that_only_starts_with_the_name_must_fit_the_story():
+    sites = Sites(northwoodsoftware_com=(TILLS, "northwoodsoftware.com"), northwoodspace_io=(SPACE, "northwoodspace.io"))
+    results = [{"url": "https://northwoodsoftware.com/products"}, {"url": "https://northwoodsoftware.com"}, {"url": "https://www.northwoodspace.io/"}]
+    domain, home = find_website(NORTHWOOD, sites, lambda q: results)
+    assert domain == "northwoodspace.io" and home["via"] == "search"
+    assert sites.asked == ["northwoodsoftware.com", "northwoodspace.io"]  # each site is read once
+    assert find_website(NORTHWOOD, sites, lambda q: results[:2]) == (None, None)
+
+
+def test_everyday_words_in_the_storys_summary_do_not_confirm_a_guess():
+    assert find_website(NORTHWOOD, Sites(northwood_com=(TILLS, "northwood.com")), None) == (None, None)
+
+
+def test_a_story_whose_headline_says_little_is_matched_on_its_summary():
+    news = {**NORTHWOOD, "title": "Northwood raises $375M Series C", "summary": "It builds antennas."}
+    assert find_website(news, Sites(northwoodspace_io=("Northwood antennas", "northwoodspace.io")), lambda q: [{"url": "https://northwoodspace.io"}])[0] == "northwoodspace.io"
+
+
 def test_a_page_that_never_names_the_company_is_not_picked():
     assert find_website(NEWS, Sites(goodfire_com=("This neural networks domain is for sale", "goodfire.com")), None) == (None, None)
 

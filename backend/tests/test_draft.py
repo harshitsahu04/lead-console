@@ -57,6 +57,18 @@ def test_a_certified_company_is_never_told_it_lacks_a_certificate():
     assert facts(lead)["alreadyCertified"] is True and facts(LEAD)["alreadyCertified"] is False
 
 
+def test_a_security_page_nobody_could_read_is_not_called_a_missing_certificate():
+    from leaddesk.scraper.evidence import judge
+
+    signals = judge({"home": {"url": "https://payrail.io", "markdown": "Payroll."}}, {}, {"security": "https://trust.payrail.io/"})[0]
+    lead = LEAD | {"signals": signals}
+    made = write(lead, "Harshit", None, print)
+    assert "couldn't see" not in made["body"] and made["hook"] != "No SOC 2 or ISO 27001 yet"
+    m = Model({"subject": "Hello", "body": "Payrail", "hook": "h"})
+    write(lead, "Harshit", m, print)
+    assert json.loads(m.asked[0])["certificationUnknown"] is True and facts(LEAD)["certificationUnknown"] is False
+
+
 def test_stage_guess_is_passed_on():
     assert facts(LEAD)["stageEstimated"] is True
 

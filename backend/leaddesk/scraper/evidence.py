@@ -25,16 +25,22 @@ def host_of(url: str) -> str:
     return h[4:] if h.startswith("www.") else h
 
 
-def pick_domain(name_key: str, results: list[dict]) -> str | None:
-    """The company's own site from search results: not a news or data site, and its host carries the name."""
+def site_label(host: str) -> str:
+    """The part of a host that names its owner: 'acme' in acme.ai and app.acme.ai."""
+    return re.sub(r"[^a-z0-9]", "", host.split(".")[0] if not host.startswith("app.") else host.split(".")[1])
+
+
+def pick_domains(name_key: str, results: list[dict]) -> list[str]:
+    """Hosts from search results that may be the company's own site: not a news or data site, and the host carries the name."""
+    picked = []
     for r in results:
         h = host_of(r["url"])
         if not h or any(n in h for n in NEWS_HOSTS):
             continue
-        label = re.sub(r"[^a-z0-9]", "", h.split(".")[0] if not h.startswith("app.") else h.split(".")[1])
-        if label and (name_key[:6] in label or label in name_key):
-            return h
-    return None
+        label = site_label(h)
+        if label and (name_key[:6] in label or label in name_key) and h not in picked:
+            picked.append(h)
+    return picked
 
 
 # ---------- text helpers ----------
@@ -157,12 +163,17 @@ def open_roles(markdown: str) -> int:
     return len(set(lines))
 
 
+# A page that is there but gave us no text may well name a certificate, so this isn't "none found".
+UNREAD_SECURITY = "Their security or trust page couldn't be read, so it's unknown whether they're certified."
+
+
 def none() -> dict:
     return {"verdict": "none"}
 
 
-def judge(pages: dict[str, dict], news: dict) -> tuple[dict, bool, list[dict]]:
-    """pages: kind -> {url, markdown}. Returns (signals, certified, fetches)."""
+def judge(pages: dict[str, dict], news: dict, unread: dict[str, str] | None = None) -> tuple[dict, bool, list[dict]]:
+    """pages: kind -> {url, markdown}; unread: kind -> url of a page that exists but couldn't be read.
+    Returns (signals, certified, fetches)."""
     signals = {k: none() for k in rubrics.WEIGHTS}
     found: dict[str, list[str]] = {p["url"]: [] for p in pages.values()}
 
@@ -185,6 +196,8 @@ def judge(pages: dict[str, dict], news: dict) -> tuple[dict, bool, list[dict]]:
     elif sec and sec["markdown"].strip():
         pending = quote(sec["markdown"], CERT)
         mark("certGap", "strong", pending or "Security page names no SOC 2 or ISO 27001 certification.", sec["url"])
+    elif unread and "security" in unread:
+        mark("certGap", "partial", UNREAD_SECURITY, unread["security"])
     else:
         home = pages["home"]
         mark("certGap", "partial", "No security page found; assumed not certified.", home["url"])

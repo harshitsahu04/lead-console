@@ -116,6 +116,7 @@ def handle(news: dict, settings: Settings, store, run_id: int, client: httpx.Cli
     stats[f"site/{home['via']}"] += 1
     stats[f"pages/home/{outcome(home)}"] += 1
     pages: dict[str, dict] = {}
+    unread: dict[str, str] = {}  # pages that may exist but gave no text
     if not home["markdown"]:
         # Not marked as seen, so a later run can try again: the site may only have been slow.
         log(f"{name}: https://{domain} couldn't be read ({home['error']}), skipped")
@@ -134,10 +135,12 @@ def handle(news: dict, settings: Settings, store, run_id: int, client: httpx.Cli
             stats[f"pages/{kind}/{outcome(page)}"] += 1
             if not page["markdown"]:
                 log(f"{name}: {url} skipped ({page['error']})")
+                if outcome(page) != "notFound":
+                    unread[kind] = url
                 continue
             pages[kind] = {**page, "domain": domain}
 
-    signals, certified, fetched = evidence.judge(pages, news)
+    signals, certified, fetched = evidence.judge(pages, news, unread)
     for kind, read in zip(pages, fetched, strict=True):
         stats[f"pages/{kind}/useful"] += bool(read["found"])
     score = rubrics.score(signals)

@@ -7,6 +7,7 @@ import json
 import re
 
 from ..llm import Groq, LLMError
+from ..scraper.evidence import UNREAD_SECURITY
 from .reviews import lessons
 
 HOOK_ORDER = ["compliance", "certGap", "enterprise", "growth", "sensitive", "cloud"]
@@ -21,12 +22,18 @@ def name_company(text: str, company: str) -> str:
     return f"{greeting}\n\n{line}\n\n{rest}" if gap and re.match(r"(hi|hello|dear)\b", greeting, re.I) else f"{line}\n\n{text}"
 
 
+def cert_unknown(lead: dict) -> bool:
+    """Whether their security page couldn't be read, so nothing may be said about a certificate."""
+    return lead["signals"]["certGap"].get("evidence") == UNREAD_SECURITY
+
+
 def draft(lead: dict, sender: str) -> dict | None:
     c = lead.get("contact")
     if not c:
         return None
     sig = lead["signals"]
-    hook = next((h for h in HOOK_ORDER if sig[h]["verdict"] == "strong"), None) or next((h for h in HOOK_ORDER if sig[h]["verdict"] != "none"), "growth")
+    hooks = [h for h in HOOK_ORDER if h != "certGap" or not cert_unknown(lead)]
+    hook = next((h for h in hooks if sig[h]["verdict"] == "strong"), None) or next((h for h in hooks if sig[h]["verdict"] != "none"), "growth")
     first = c["name"].split()[0]
     company = lead["company"]
     ev = sig[hook].get("evidence", "")
@@ -74,6 +81,7 @@ Rules:
 - recipient.research is what public sources say about this person, and recipient.career is their work history. Use at most one of these, only when it makes the reason for writing stronger, and mention it the way a colleague would. Never say you looked them up, and don't call something recent unless its date shows it.
 - Be warm and respectful. Never criticise, warn or scare: no "concerning", "missing", "lacking" or "at risk", in the subject either. You're offering help, not pointing out a fault.
 - A certification you didn't find isn't one they don't have. Say "I couldn't see SOC 2 on your site" and leave room for being wrong. Never say that about one an evidence quote names.
+- If certificationUnknown is true, their security page couldn't be read. Say nothing about whether they have SOC 2 or ISO 27001, or about what you could or couldn't see.
 - If alreadyCertified is true, they have SOC 2 or ISO 27001. Never suggest they lack it, are working towards it or need to get certified: write about keeping the evidence current between audits, or adding the next framework.
 - Quotes can be cut short or come from a page's legal text. If one makes no sense on its own, don't use it.
 - Two or three short paragraphs, 60 to 110 words in total. Plain words, no flattery, no buzzwords, no exclamation marks, no links.
@@ -100,7 +108,7 @@ def facts(lead: dict) -> dict:
     c = lead["contact"]
     return {
         "company": lead["company"], "whatTheyDo": lead["oneLiner"], "sector": lead["sector"], "stage": lead["stage"],
-        "alreadyCertified": bool(lead.get("certified")), "stageEstimated": lead.get("stageEstimated", False), "fundedOn": lead["fundedOn"], "headcount": lead["headcount"],
+        "alreadyCertified": bool(lead.get("certified")), "certificationUnknown": cert_unknown(lead), "stageEstimated": lead.get("stageEstimated", False), "fundedOn": lead["fundedOn"], "headcount": lead["headcount"],
         "recipient": {"firstName": c["name"].split()[0], "title": c["title"]} | ({"career": c["career"]} if c.get("career") else {})
         | ({"research": [{k: v for k, v in f.items() if k != "url"} for f in c["research"]]} if c.get("research") else {}),
         "evidence": [{"signal": k, "strength": s["verdict"], "quote": s.get("evidence")} for k, s in lead["signals"].items() if s["verdict"] != "none"],

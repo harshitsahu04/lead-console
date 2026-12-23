@@ -227,8 +227,8 @@ def test_helpers():
     picked = feeds.shortlist(items, set(), 5, lambda *_: None)
     assert [p["name"] for p in picked] == ["Payrail"] and picked[0]["link"] == "b"
     assert evidence.reads_b2b("Book a demo with our team") and not evidence.reads_b2b("Tasty snacks delivered to your door")
-    assert evidence.pick_domain("acme", [{"url": "https://techcrunch.com/acme"}, {"url": "https://acme.ai/"}]) == "acme.ai"
-    assert evidence.pick_domain("acme", [{"url": "https://other.com"}]) is None
+    assert evidence.pick_domains("acme", [{"url": "https://techcrunch.com/acme"}, {"url": "https://acme.ai/"}]) == ["acme.ai"]
+    assert evidence.pick_domains("acme", [{"url": "https://other.com"}]) == []
     assert evidence.certified_quote("We are working towards SOC 2 certification.") is None
     assert evidence.certified_quote("Acme is SOC 2 Type II certified.")
     for held in ("Qdrant holds SOC 2 Type 2 and HIPAA certifications.", "Compliance documentation (SOC 2 Type 2, HIPAA)", "We completed our SOC 2 audit in May.",
@@ -507,3 +507,24 @@ def test_why_a_page_could_not_be_read():
     assert outcome(page(502, "didn't answer (ReadTimeout)")) == "noAnswer"
     assert outcome(page(200, "no readable text (the page may need JavaScript)")) == "noText"
     assert outcome(page(500, "answered 500")) == "other"
+
+
+def test_a_security_page_that_needs_javascript_is_not_reported_as_missing(tmp_path):
+    """A trust centre that is blank without JavaScript may name certificates, so the lead must not say there are none."""
+    def cert_gap(answer):
+        def h(req):
+            url = str(req.url).rstrip("/")
+            if url == "https://payrail.io":
+                return httpx.Response(200, html=as_html(PAGES[url] | {"links": ["https://trust.payrail.io/"]}))
+            return answer if url == "https://trust.payrail.io" else handler([])(req)
+
+        st = settings(tmp_path / str(answer.status_code))
+        st.db_path.parent.mkdir()
+        store = Store(st.db_path)
+        run(st, store, store.start_run(), client=httpx.Client(transport=httpx.MockTransport(h)), sleep=lambda s: None)
+        return next(x for x in store.leads() if x["id"] == "payrail")["signals"]["certGap"]
+
+    blank = cert_gap(httpx.Response(200, html="<title>Trust Center</title><div id=root></div><script src=app.js></script>"))
+    assert blank == {"verdict": "partial", "evidence": evidence.UNREAD_SECURITY, "source": "https://trust.payrail.io/"}
+    gone = cert_gap(httpx.Response(404))
+    assert gone["evidence"] == "No security page found; assumed not certified."
