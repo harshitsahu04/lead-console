@@ -47,11 +47,11 @@ def test_it_asks_for_every_month_a_meeting_could_fall_in():
 
 def test_it_uses_the_default_page_or_the_one_you_name():
     fake, cal = scheduler()
-    fake.links = [{"slug": "other", "defaultLink": False}, {"slug": "nitin/intro", "defaultLink": True}]
+    fake.links = [{"slug": "other", "defaultLink": False}, {"slug": "harshit/intro", "defaultLink": True}]
     book(cal)
-    assert fake.booked[0]["slug"] == "nitin/intro"
+    assert fake.booked[0]["slug"] == "harshit/intro"
     fake, cal = scheduler(page="other")
-    fake.links = [{"slug": "other", "defaultLink": False}, {"slug": "nitin", "defaultLink": True}]
+    fake.links = [{"slug": "other", "defaultLink": False}, {"slug": "harshit", "defaultLink": True}]
     book(cal)
     assert fake.booked[0]["slug"] == "other"
 
@@ -67,7 +67,7 @@ def test_without_the_permission_or_a_page_the_old_way_is_used():
     assert cal.windows(NOW, NOW + MONTH) is None
     fake.links = []
     assert cal.windows(NOW, NOW + MONTH) is None
-    fake.links = [{"slug": "nitin", "defaultLink": True}]  # added later, picked up without a restart
+    fake.links = [{"slug": "harshit", "defaultLink": True}]  # added later, picked up without a restart
     assert cal.windows(NOW, NOW + MONTH)
 
 

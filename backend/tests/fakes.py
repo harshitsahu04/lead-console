@@ -206,7 +206,7 @@ class FakeScheduler:
 
     def __init__(self, clock):
         self.clock = clock
-        self.links = [{"id": "1", "slug": "nitin", "name": "Calls", "type": "PERSONAL_LINK", "defaultLink": True, "link": "https://meetings.example/nitin"}]
+        self.links = [{"id": "1", "slug": "harshit", "name": "Calls", "type": "PERSONAL_LINK", "defaultLink": True, "link": "https://meetings.example/harshit"}]
         self.lengths = [15, 30]  # minutes the page offers
         self.taken: set[int] = set()
         self.connected = True

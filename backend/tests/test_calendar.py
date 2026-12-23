@@ -57,7 +57,7 @@ def test_a_calendar_that_cannot_be_read_is_never_treated_as_free(text, status, t
 
 def test_the_invite_is_a_real_meeting_request():
     text = invite("uid-1", at("2026-12-24T15:00:00+05:30"), 15, "Sprinto and Payrail; intro, call", "Join: https://meet.example/x", "https://meet.example/x",
-                  "payrail-1@desk.example", "Nitin", "meera@payrail.io", "Meera Shah", NOW)
+                  "payrail-1@desk.example", "Harshit", "meera@payrail.io", "Meera Shah", NOW)
     cal = icalendar.Calendar.from_ical(text)
     (event,) = cal.walk("VEVENT")
     assert cal["METHOD"] == "REQUEST" and event["UID"] == "uid-1" and event["SUMMARY"] == "Sprinto and Payrail; intro, call"

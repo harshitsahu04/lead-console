@@ -8,7 +8,7 @@ from test_draft import Model
 from test_outreach import World
 from test_reviews import AT, LEAD
 
-DRAFT = "Hi Meera,\n\nCongrats on the round.\n\nSprinto collects the evidence for you.\n\nWould a 15-minute call be useful?\n\nBest,\nNitin"
+DRAFT = "Hi Meera,\n\nCongrats on the round.\n\nSprinto collects the evidence for you.\n\nWould a 15-minute call be useful?\n\nBest,\nHarshit"
 
 
 def edited(after, why=""):
@@ -33,7 +33,7 @@ def test_nothing_to_label_when_the_draft_was_approved():
 def test_rules_take_over_when_the_model_has_no_answer(model):
     opener = DRAFT.replace("Congrats on the round.", "Your SOC 2 audit is under way.")
     ask = DRAFT.replace("Would a 15-minute call be useful?", "Can I send a two-page summary?")
-    short = "Hi Meera,\n\nCongrats on the round.\n\nWould a 15-minute call be useful?\n\nBest,\nNitin"
+    short = "Hi Meera,\n\nCongrats on the round.\n\nWould a 15-minute call be useful?\n\nBest,\nHarshit"
     assert names(label(edited(opener), model)) == ["hook"]
     assert names(label(edited(ask), model)) == ["cta"]
     assert names(label(edited(short), model)) == ["length"]

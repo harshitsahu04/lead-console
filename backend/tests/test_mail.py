@@ -12,7 +12,7 @@ HER, HERE = "meera@payrail.io", "payrail-ab12@desk.resend.example"
 @pytest.fixture
 def r():
     fake = FakeResend(lambda: NOW)
-    return fake, Resend("re_test", "Nitin <onboarding@resend.dev>", fake.client)
+    return fake, Resend("re_test", "Harshit <onboarding@resend.dev>", fake.client)
 
 
 def send(mail, **more):
@@ -23,7 +23,7 @@ def test_sends_with_the_conversations_reply_address(r):
     fake, mail = r
     assert send(mail, in_reply_to="<a@b>") == "out1"
     (m,) = fake.sent()
-    assert (m["from"], m["to"], m["reply_to"], m["text"], m["headers"]) == ("Nitin <onboarding@resend.dev>", HER, HERE, "Hi", {"In-Reply-To": "<a@b>", "References": "<a@b>"})
+    assert (m["from"], m["to"], m["reply_to"], m["text"], m["headers"]) == ("Harshit <onboarding@resend.dev>", HER, HERE, "Hi", {"In-Reply-To": "<a@b>", "References": "<a@b>"})
 
 
 def test_the_same_key_never_sends_twice(r):
@@ -46,7 +46,7 @@ def test_reads_new_mail_for_one_conversation_only(r):
     fake, mail = r
     fake.reply("Old", HER, to=HERE)
     fake.reply("Someone else's", HER, to="other@desk.resend.example")
-    fake.reply("Thursday?\n\nOn Mon, 21 Dec 2026 at 11:00, Nitin <n@x.y> wrote:\n> Hi", HER, to=HERE)
+    fake.reply("Thursday?\n\nOn Mon, 21 Dec 2026 at 11:00, Harshit <n@x.y> wrote:\n> Hi", HER, to=HERE)
     (m,) = mail.received(HERE, skip={"in1"})
     assert (m["id"], m["from"], m["text"], m["zone"], m["messageId"], m["at"]) == ("in3", HER, "Thursday?", "+05:30", "<in3@mail>", "2026-12-21T05:30:00Z")
     assert fake.calls["read"] == 1  # what it has read before isn't fetched again
@@ -110,7 +110,7 @@ def test_errors_say_what_to_do(r, answer, transient, setup, says):
 
 
 def test_quoted_text_is_dropped():
-    assert new_text("Works for me\r\n\r\nOn Mon, 21 Dec 2026 at 11:00, Nitin <n@x.y>\r\nwrote:\r\n> Hi Meera") == "Works for me"
+    assert new_text("Works for me\r\n\r\nOn Mon, 21 Dec 2026 at 11:00, Harshit <n@x.y>\r\nwrote:\r\n> Hi Meera") == "Works for me"
     assert new_text("On Thursday I can do 3pm.\nMeera") == "On Thursday I can do 3pm.\nMeera"
 
 

@@ -16,16 +16,21 @@ MEERA = {"name": " Meera  Shah ", "title": "Head of Security", "email": "meera@p
 
 @pytest.fixture
 def desk():
-    def make(people=(RAVI,), **keys):
+    def make(people=(RAVI,), finder=None, asked=None, **keys):
+        asked = [] if asked is None else asked
+
         def answer(req: httpx.Request) -> httpx.Response:
             if req.url.host == "api.apollo.io":
                 return httpx.Response(403, json={"error_code": "API_INACCESSIBLE"})
             assert req.url.host == "api.hunter.io"
+            if req.url.path == "/v2/email-finder":
+                asked.append(dict(req.url.params))
+                return finder
             return httpx.Response(200, json={"data": {"emails": list(people)}})
 
         store = Store(":memory:")
         store.save_lead(1, "payrail", LEAD)
-        settings = Settings(**{"apollo_key": "a", "hunter_key": "h", "sender_name": "Nitin", **keys})
+        settings = Settings(**{"apollo_key": "a", "hunter_key": "h", "sender_name": "Harshit", **keys})
         return TestClient(create_app(settings, store, httpx.Client(transport=httpx.MockTransport(answer)))), store
     return make
 
@@ -62,3 +67,40 @@ def test_a_contact_added_by_hand_needs_no_provider(desk):
 
 def test_an_unknown_lead(desk):
     assert desk()[0].post("/leads/nope/contact").status_code == 404
+
+
+# --- finding the address of someone you name --------------------------------------------------------
+
+def hunter(status=200, **data):
+    return httpx.Response(status, json={"data": {"email": "asha@payrail.io", "score": 97, "position": "CTO", "provenance": "found", "verification": {"status": "valid"}} | data})
+
+
+def test_hunter_finds_the_address_of_a_named_person(desk):
+    asked = []
+    t, store = desk(finder=hunter(), asked=asked)
+    assert t.post("/leads/payrail/email", json={"name": " Asha  Rao "}).json() == {"email": "asha@payrail.io", "title": "CTO", "note": ""}
+    assert asked == [{"full_name": "Asha Rao", "domain": "payrail.io"}] and store.lead("payrail")["contact"] is None  # nothing is saved yet
+    made = t.post("/leads/payrail/contact", json={"name": "Asha Rao", "title": "CTO", "email": "asha@payrail.io", "foundBy": "Hunter"}).json()
+    assert made["contact"]["foundBy"] == "Hunter" and "note" not in made["contact"]
+    assert t.post("/leads/payrail/email", json={"name": "Asha Rao"}).status_code == 409 and len(asked) == 1  # no credit for a lead that has one
+
+
+def test_an_unsure_address_says_so(desk):
+    t, _ = desk(finder=hunter(score=71, provenance="inferred", verification={"status": "accept_all"}))
+    note = t.post("/leads/payrail/email", json={"name": "Asha Rao"}).json()["note"]
+    assert "71% sure" in note and "usual pattern" in note
+    assert t.post("/leads/payrail/contact", json=MEERA | {"foundBy": "Hunter", "note": note}).json()["contact"]["note"] == note
+
+
+@pytest.mark.parametrize("finder,says", [
+    (hunter(email=None), "No credit was used"), (httpx.Response(404, json={}), "No credit was used"), (httpx.Response(451, json={}), "asked not to be found"),
+    (httpx.Response(429, json={}), "credits used up"), (httpx.Response(401, json={}), "key was refused")])
+def test_when_hunter_has_no_answer(desk, finder, says):
+    r = desk(finder=finder)[0].post("/leads/payrail/email", json={"name": "Asha Rao"})
+    assert r.status_code == 409 and says in r.json()["detail"]
+
+
+def test_the_finder_needs_a_full_name_and_a_key(desk):
+    asked = []
+    assert "last name" in desk(asked=asked)[0].post("/leads/payrail/email", json={"name": "Asha"}).json()["detail"]
+    assert "HUNTER_API_KEY" in desk(hunter_key="", asked=asked)[0].post("/leads/payrail/email", json={"name": "Asha Rao"}).json()["detail"] and asked == []

@@ -14,7 +14,7 @@ HER = "meera@payrail.io"
 @pytest.fixture
 def g():
     fake = FakeGmail()
-    return fake, Gmail(ME, PASSWORD, "Nitin", smtp=fake.smtp, imap=fake.imap)
+    return fake, Gmail(ME, PASSWORD, "Harshit", smtp=fake.smtp, imap=fake.imap)
 
 
 def send(mail, **more):
@@ -22,14 +22,14 @@ def send(mail, **more):
 
 
 def test_each_conversation_gets_its_own_plus_address(g):
-    assert g[1].address_for("payrail-ab12") == "nitin+payrail-ab12@gmail.example"
+    assert g[1].address_for("payrail-ab12") == "harshit+payrail-ab12@gmail.example"
 
 
 def test_sends_from_your_address(g):
     fake, mail = g
     send(mail, in_reply_to="<a@b>")
     (m,) = fake.sent()
-    assert (m["From"], m["To"], m["Reply-To"], m["In-Reply-To"], m.get_content().strip()) == (f"Nitin <{ME}>", HER, "nitin+payrail-ab12@gmail.example", "<a@b>", "Hi")
+    assert (m["From"], m["To"], m["Reply-To"], m["In-Reply-To"], m.get_content().strip()) == (f"Harshit <{ME}>", HER, "harshit+payrail-ab12@gmail.example", "<a@b>", "Hi")
 
 
 def test_the_same_key_never_sends_twice(g):
@@ -55,7 +55,7 @@ def test_reads_only_new_replies_to_this_conversation(g):
     old = fake.reply(here, "Old")
     fake.reply(mail.address_for("other-cd34"), "Not this one")
     fake.reply(ME, "Private mail")
-    new = fake.reply(here, "Thursday?\n\nOn Mon, 21 Dec 2026 at 11:00, Nitin <n@x.y> wrote:\n> Hi")
+    new = fake.reply(here, "Thursday?\n\nOn Mon, 21 Dec 2026 at 11:00, Harshit <n@x.y> wrote:\n> Hi")
     (m,) = mail.received(here, skip={str(old)})
     assert (m["id"], m["from"], m["text"], m["zone"], m["messageId"], m["at"]) == (str(new), HER, "Thursday?", "+05:30", "<r1@mail>", "2026-12-21T05:30:00Z")
     assert fake.fetched == [new]  # your other mail is never opened
@@ -98,7 +98,7 @@ def test_sending_faults(g, fault, transient, says):
 
 def test_a_wrong_password_explains_app_passwords():
     fake = FakeGmail()
-    mail = Gmail(ME, "my real password", "Nitin", smtp=fake.smtp, imap=fake.imap)
+    mail = Gmail(ME, "my real password", "Harshit", smtp=fake.smtp, imap=fake.imap)
     for act in (lambda: send(mail), lambda: mail.received("x", set())):
         with pytest.raises(MailError, match="app password") as e:
             act()
@@ -112,7 +112,7 @@ def test_a_whole_conversation_over_gmail():
     from test_outreach import BOOK, World
 
     w, fake = World(), FakeGmail()
-    w.deps.mail = Gmail(ME, PASSWORD, "Nitin", smtp=fake.smtp, imap=fake.imap)
+    w.deps.mail = Gmail(ME, PASSWORD, "Harshit", smtp=fake.smtp, imap=fake.imap)
     w.desk = Desk(w.deps)
     w.started()
     fake.reply(w.rec["replyTo"], "Does Thursday at 3 work?")

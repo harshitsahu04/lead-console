@@ -1,4 +1,4 @@
-import { UserPlus, UserSearch } from 'lucide-react'
+import { Search, UserPlus, UserSearch } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '@/lib/api'
 import { contactTrouble } from '@/lib/desk'
@@ -23,10 +23,23 @@ export function AddContact({ lead }: { lead: Lead }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [p, setP] = useState({ name: lead.contact?.name ?? '', title: lead.contact?.title ?? '', email: '' })
+  const [looking, setLooking] = useState(false)
+  const [found, setFound] = useState<{ email: string; note: string } | null>(null)
+  const [problem, setProblem] = useState('')
+  const theirs = !!found && found.email === p.email.trim()
+  const find = async () => {
+    setLooking(true); setProblem(''); setFound(null)
+    try {
+      const f = await api.findEmail(lead.id, p.name)
+      setFound(f)
+      setP((was) => ({ ...was, email: f.email, title: was.title.trim() ? was.title : f.title }))
+    } catch (e) { setProblem(e instanceof Error ? e.message : String(e)) }
+    setLooking(false)
+  }
   const ready = p.name.trim() && p.title.trim() && /^\S+@\S+\.\S+$/.test(p.email.trim())
   const save = async () => {
     setBusy(true)
-    const ok = await d.act(() => api.contact(lead.id, p), `Draft ready: ${lead.company}`)
+    const ok = await d.act(() => api.contact(lead.id, theirs ? { ...p, foundBy: 'Hunter', note: found.note } : p), `Draft ready: ${lead.company}`)
     setBusy(false)
     if (ok) { setOpen(false); go('drafts', lead.id) }
   }
@@ -38,6 +51,10 @@ export function AddContact({ lead }: { lead: Lead }) {
           <label className="field"><span>Full name</span><input autoFocus value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} /></label>
           <label className="field"><span>Job title</span><input value={p.title} onChange={(e) => setP({ ...p, title: e.target.value })} placeholder="CTO" /></label>
           <label className="field"><span>Work email</span><input type="email" value={p.email} onChange={(e) => setP({ ...p, email: e.target.value })} placeholder={`name@${lead.domain}`} /></label>
+          <div className="finder">
+            <Button busy={looking} disabled={!/\S\s+\S/.test(p.name.trim())} onClick={() => void find()}><Search size={15} aria-hidden />{looking ? 'Asking Hunter' : 'Find email with Hunter'}</Button>
+            <p className={problem ? 'error' : 'hint'} role="status">{problem || (theirs ? found.note || 'Found, and Hunter confirmed it works.' : 'Needs a first and last name. Uses 1 Hunter credit if it finds one.')}</p>
+          </div>
         </Dialog>
       )}
     </>

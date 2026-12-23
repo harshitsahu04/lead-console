@@ -6,7 +6,7 @@ import re
 import smtplib
 from email.message import EmailMessage
 
-ME = "nitin@gmail.example"
+ME = "harshit@gmail.example"
 PASSWORD = "abcdefghijklmnop"
 
 

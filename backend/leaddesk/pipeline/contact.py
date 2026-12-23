@@ -10,11 +10,20 @@ from .clients import Apollo, Hunter
 from .person import career
 
 NO_CREDITS = {402, 429}
-MEANS = {"Apollo": {403: " (this key may not search people: it needs a master key and an Apollo plan with API access)"}}
+MEANS = {"Hunter": {400: " (it can't search for this name or site)", 401: " (the key was refused)", 451: " (this person asked not to be found, so don't add them)"},
+         "Apollo": {403: " (this key may not search people: it needs a master key and an Apollo plan with API access)"}}
 
 
 def meaning(source: str, code: int) -> str:
     return " (rate limit or credits used up)" if code in NO_CREDITS else MEANS.get(source, {}).get(code, "")
+
+
+def doubt(found: dict) -> str:
+    """What to know before trusting an address from Hunter, or ''."""
+    if (found.get("verification") or {}).get("status") == "valid":
+        return ""
+    how = "worked this address out from the company's usual pattern" if found.get("provenance") == "inferred" else "found this address but couldn't confirm it"
+    return f"Hunter {how} ({found.get('score') or 0}% sure), so it may bounce."
 
 
 def rung_of(title: str) -> int | None:

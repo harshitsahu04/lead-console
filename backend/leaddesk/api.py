@@ -11,6 +11,7 @@ GET  /outreach/stream        the same again whenever it changes, answering repli
 POST /runs/{id}/dispatch     in test mode, send the best drafts now that this run is over
 POST /leads/{id}/send        a person approved this email: send it
 POST /leads/{id}/draft       have the model write a waiting draft again, after researching the person if we haven't
+POST /leads/{id}/email       one named person's address at that company, from Hunter; nothing is saved
 POST /leads/{id}/contact     find a saved lead's contact again, or take the one a person typed in, then draft
 POST /outreach/check         read new replies and let the agent act on them
 POST /outreach/{id}/reply    a person answers; the agent takes the next reply
@@ -25,6 +26,7 @@ uses up Tavily, Apollo and Hunter credits. PUBLIC_ACCESS=true turns the check of
 
 Run it locally with: uvicorn leaddesk.api:create_app --factory --port 8000
 """
+import contextlib
 import hmac
 import logging
 import threading
@@ -37,7 +39,7 @@ import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .agent.agent import Deps
 from .agent.calendar_ import Calendar
@@ -52,7 +54,8 @@ from .llm import Groq, LLMError
 from .mail.gmail import Gmail
 from .mail.mail import MailError, Resend, utc
 from .pipeline import pipeline
-from .pipeline.clients import Tavily
+from .pipeline.contact import doubt, meaning
+from .pipeline.clients import Hunter, Tavily
 from .pipeline.person import research
 from .storage.hubspot import CrmStore, HubSpot, HubSpotError
 from .storage.store import Store
@@ -103,6 +106,12 @@ class Person(BaseModel):
     name: str
     title: str
     email: str
+    foundBy: Literal["You", "Hunter"] = "You"  # Hunter when the button found the address: the agent says so if they ask
+    note: str = Field("", max_length=300)
+
+
+class Name(BaseModel):
+    name: str
 
 
 class Resolution(BaseModel):
@@ -302,7 +311,7 @@ def create_app(settings: Settings | None = None, store=None, client=None, desk: 
         if sent(lead_id):
             get_store().delete_review(lead_id)
             raise NotAllowed("This email is already being sent, so it can't be rejected.")
-        model = state["desk"].d.model if state["desk"] else Groq(settings.groq_key, settings.groq_model) if settings.groq_key else None
+        model = state["desk"].d.model if state["desk"] else Groq(settings.groq_key, settings.groq_model, spare=settings.second_model) if settings.groq_key else None
         changes = label(made, model)
         if changes and made in get_store().reviews():  # not when it was undone while the model was thinking
             made = made | {"changes": changes}
@@ -324,6 +333,29 @@ def create_app(settings: Settings | None = None, store=None, client=None, desk: 
         get_store().update_lead(lead_id, {"draft": written, "contact": lead["contact"]})
         return written
 
+    @app.post("/leads/{lead_id}/email", dependencies=[Depends(check_key)])
+    def find_email(lead_id: str, person: Name):
+        lead = get_store().lead(lead_id)
+        if not lead:
+            raise HTTPException(404, "No such lead.")
+        name = " ".join(person.name.split())
+        if (lead.get("contact") or {}).get("email") or sent(lead_id):
+            raise NotAllowed("This lead already has a contact.")
+        if not settings.hunter_key:
+            raise NotAllowed("Set HUNTER_API_KEY first, or type the address.")
+        if " " not in name:
+            raise NotAllowed("Add a first and a last name.")
+        try:
+            with contextlib.nullcontext(client) if client else httpx.Client() as web:
+                found = Hunter(settings.hunter_key, web).email_of(name, lead["domain"])
+        except httpx.HTTPStatusError as e:
+            raise NotAllowed(f"Hunter answered {e.response.status_code}{meaning('Hunter', e.response.status_code)}.") from e
+        except httpx.HTTPError as e:
+            raise NotAllowed(f"Hunter didn't answer ({type(e).__name__}). Try again.") from e
+        if not found:
+            raise NotAllowed(f"Hunter found no address for {name} at {lead['domain']}. No credit was used.")
+        return {"email": found["email"], "title": found.get("position") or "", "note": doubt(found)}
+
     @app.post("/leads/{lead_id}/contact", dependencies=[Depends(check_key)])
     def contact(lead_id: str, person: Person | None = None):
         lead = get_store().lead(lead_id)
@@ -338,7 +370,7 @@ def create_app(settings: Settings | None = None, store=None, client=None, desk: 
                 raise NotAllowed("Add a name, a title and a full email address.")
         elif not settings.apollo_key and not settings.hunter_key:
             raise NotAllowed("Set HUNTER_API_KEY or APOLLO_API_KEY first, or add the contact by hand.")
-        model = state["desk"].d.model if state["desk"] else Groq(settings.groq_key, settings.groq_model) if settings.groq_key else None
+        model = state["desk"].d.model if state["desk"] else Groq(settings.groq_key, settings.groq_model, spare=settings.second_model) if settings.groq_key else None
         log = logging.getLogger("uvicorn.error").warning
         if client:
             return pipeline.reach(lead, settings, get_store(), client, model, log, given)
