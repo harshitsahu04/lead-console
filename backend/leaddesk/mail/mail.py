@@ -16,6 +16,10 @@ from ..scraper.scraper import parse_html
 
 API = "https://api.resend.com"
 
+# Anyone can have an address there, so sharing one says nothing.
+PUBLIC_MAIL = {"gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "yahoo.co.in", "icloud.com", "me.com", "proton.me", "protonmail.com",
+               "aol.com", "zoho.com", "zohomail.in", "rediffmail.com", "gmx.com", "mail.com", "yandex.com"}
+
 
 class MailError(Exception):
     def __init__(self, message: str, transient: bool = False, setup: bool = False):
@@ -114,8 +118,8 @@ class Resend:
             body["attachments"] = [{"filename": "invite.ics", "content": base64.b64encode(invite.encode()).decode(), "content_type": "text/calendar; charset=utf-8; method=REQUEST"}]
         return self._req("POST", "/emails", headers={"Idempotency-Key": key}, json=body)["id"]
 
-    def received(self, address: str, skip: Set[str]) -> list[dict]:
-        """Mail to one conversation's address that isn't in `skip`, oldest first."""
+    def received(self, address: str, skip: Set[str], wrote_to: str = "") -> list[dict]:
+        """Mail to one conversation's address that isn't in `skip`, oldest first. `wrote_to` is only for Gmail."""
         listed = self._req("GET", "/emails/receiving", params={"to": address, "limit": "100"})["data"]
         fresh = [m["id"] for m in reversed(listed) if m["id"] not in skip]
         return [read_message(self._req("GET", f"/emails/receiving/{i}")) for i in fresh]

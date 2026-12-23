@@ -61,6 +61,42 @@ def test_reads_only_new_replies_to_this_conversation(g):
     assert fake.fetched == [new]  # your other mail is never opened
 
 
+def test_finds_a_reply_in_spam(g):
+    fake, mail = g
+    here = mail.address_for("payrail-ab12")
+    late = fake.reply(here, "Second", folder="spam", Date="Tue, 22 Dec 2026 11:00:00 +0530")
+    first = fake.reply(here, "First")
+    fake.reply(ME, "Real spam", folder="spam")
+    assert [m["id"] for m in mail.received(here, set(), HER)] == [str(first), str(late)]
+    assert set(fake.fetched) == {first, late}
+    assert mail.received(here, {str(first), str(late)}, HER) == []
+
+
+@pytest.mark.parametrize("header", ["In_Reply_To", "References"])
+@pytest.mark.parametrize("folder", ["all", "spam"])
+def test_finds_a_reply_sent_to_the_plain_address(g, folder, header):
+    fake, mail = g
+    here = mail.address_for("payrail-ab12")
+    send(mail)
+    send(mail, key="k2", reply_to=mail.address_for("other-cd34"))  # the same test inbox gets every conversation
+    mine, others = (m["Message-ID"] for m in fake.sent())
+    got = fake.reply(ME, "Yes, Thursday", folder=folder, **{header: f"<x@y> {mine}"})
+    fake.reply(ME, "About the other one", In_Reply_To=others)
+    fake.reply(ME, "A new email, not an answer")
+    fake.reply(ME, "Someone elsewhere", sender="x@stranger.io", In_Reply_To=mine)
+    fake.fetched.clear()  # sending looks for an earlier copy
+    assert [m["id"] for m in mail.received(here, set(), HER)] == [str(got)] and fake.fetched == [got]
+    assert mail.received(here, {str(got)}, HER) == [] and mail.received(here, set()) == []
+
+
+def test_our_own_emails_are_never_taken_for_replies(g):
+    fake, mail = g
+    here = mail.address_for("payrail-ab12")
+    send(mail, to=ME)
+    send(mail, to=ME, key="k2", in_reply_to=fake.sent()[0]["Message-ID"])
+    assert mail.received(here, set(), ME) == []
+
+
 def test_automatic_forged_and_calendar_answers(g):
     fake, mail = g
     here = mail.address_for("payrail-ab12")
@@ -119,6 +155,21 @@ def test_a_whole_conversation_over_gmail():
     w.deps.model = ScriptedModel(BOOK)
     assert w.desk.check() == {"checked": 1, "changed": 1, "errors": []} and w.rec["status"] == "booked"
     assert [m["To"] for m in fake.sent()] == [HER, HER] and w.desk.check()["changed"] == 0
+
+
+def test_the_agent_answers_a_reply_from_spam_to_the_plain_address():
+    from leaddesk.agent.outreach import Desk
+    from fakes import ScriptedModel
+    from test_outreach import BOOK, World
+
+    w, fake = World(), FakeGmail()
+    w.deps.mail = Gmail(ME, PASSWORD, "Harshit", smtp=fake.smtp, imap=fake.imap)
+    w.desk = Desk(w.deps)
+    w.started()
+    fake.reply(ME, "Does Thursday at 3 work?", folder="spam", In_Reply_To=fake.sent()[0]["Message-ID"])
+    w.deps.model = ScriptedModel(BOOK)
+    assert w.desk.check() == {"checked": 1, "changed": 1, "errors": []} and w.rec["status"] == "booked"
+    assert w.desk.check()["changed"] == 0
 
 
 def test_gmail_is_used_when_it_is_set_up(monkeypatch):

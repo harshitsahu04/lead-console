@@ -2,7 +2,7 @@
 
 Same methods as mail.Resend, so nothing else changes. It needs no domain and no Google Cloud project, and can email
 anyone. Each conversation gets a plus address (you+payrail-1a2b@gmail.com), which Gmail delivers to you. Only mail to
-those addresses is opened, and nothing is marked as read.
+those addresses, or in answer to an email of ours, is opened, in Spam too. Nothing is marked as read.
 """
 import email
 import email.policy
@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.utils import formataddr, getaddresses, make_msgid, parsedate_to_datetime
 
-from .mail import MailError, from_html, new_text, utc
+from .mail import PUBLIC_MAIL, MailError, from_html, new_text, utc
 
 KEY = "X-Lead-Desk-Key"  # marks our emails, so one is never sent twice and a bounce can be matched to it
 LOOK_BACK = timedelta(days=30)
@@ -92,11 +92,27 @@ class Gmail:
             return any(m[KEY] == key for _, m in self._messages(box, f'TO "{to}"', set()))
 
     # reading
-    def received(self, address: str, skip: Set[str]) -> list[dict]:
-        """Mail to one conversation's address that isn't in `skip`, oldest first."""
+    def received(self, address: str, skip: Set[str], wrote_to: str = "") -> list[dict]:
+        """Mail to one conversation's address that isn't in `skip`, oldest first.
+        Some mail apps ignore Reply-To and answer your plain address. `wrote_to`, whom we wrote to, finds those: they name an email of ours."""
+        found: dict[str, EmailMessage] = {}
         with self._mailbox() as box:
-            found = list(self._messages(box, f'TO "{address}"', skip))
-        return [read(i, m) for i, m in found if address in {a.lower() for _, a in getaddresses([str(m["To"] or ""), str(m["Cc"] or "")])}]
+            ours = self._our_ids(box, address, wrote_to) if wrote_to else set()
+            for folder in ("", self._folder(box, "Junk")):  # "" is the one that's open; All Mail leaves out Spam
+                if folder is None or folder and box.select(folder, readonly=True)[0] != "OK":
+                    continue
+                for i, m in self._messages(box, f'TO "{address}"', skip):
+                    if address in {a.lower() for _, a in getaddresses([str(m["To"] or ""), str(m["Cc"] or "")])}:
+                        found[i] = m
+                if ours:
+                    answers = [uid for uid, h in self._heads(box, f'FROM "{_sender_query(wrote_to)}"', f"IN-REPLY-TO REFERENCES {KEY}")
+                               if not h[KEY] and ours & set(re.findall(r"<[^<>\s]+>", f"{h['In-Reply-To'] or ''} {h['References'] or ''}"))]
+                    found |= dict(self._open(box, answers, skip | found.keys()))
+        return sorted((read(i, m) for i, m in found.items()), key=lambda m: m["at"])
+
+    def _our_ids(self, box: imaplib.IMAP4, address: str, wrote_to: str) -> set[str]:
+        """The Message-IDs of what we sent in the conversation with this address."""
+        return {str(h["Message-ID"]).strip() for _, h in self._heads(box, f'TO "{wrote_to}"', "REPLY-TO MESSAGE-ID") if h["Message-ID"] and address in str(h["Reply-To"] or "").lower()}
 
     def status(self, key: str) -> str:
         """'bounced' when Gmail's bounce notice quotes the email we sent with this key."""
@@ -116,9 +132,7 @@ class Gmail:
                 raise
             except imaplib.IMAP4.error as e:
                 raise MailError(WRONG_PASSWORD, setup=True) from e
-            folders = [f.decode("utf-8", "replace") for f in box.list()[1] if isinstance(f, bytes)]
-            name = next((m.group(1) for f in folders if "\\All" in f and (m := re.search(r'("(?:[^"\\]|\\.)*"|\S+)$', f))), "INBOX")
-            box.select(name, readonly=True)
+            box.select(self._folder(box, "All") or "INBOX", readonly=True)
             yield box
         except (imaplib.IMAP4.error, OSError) as e:
             raise MailError(f"Gmail didn't answer ({type(e).__name__})", transient=True) from e
@@ -129,17 +143,39 @@ class Gmail:
                 except (imaplib.IMAP4.error, OSError):
                     pass
 
-    def _messages(self, box: imaplib.IMAP4, query: str, skip: Set[str]) -> Iterator[tuple[str, EmailMessage]]:
+    def _folder(self, box: imaplib.IMAP4, flag: str) -> str | None:
+        folders = [f.decode("utf-8", "replace") for f in box.list()[1] if isinstance(f, bytes)]
+        return next((m.group(1) for f in folders if f"\\{flag}" in f and (m := re.search(r'("(?:[^"\\]|\\.)*"|\S+)$', f))), None)
+
+    def _search(self, box: imaplib.IMAP4, query: str) -> list[str]:
         since = (datetime.now(timezone.utc) - LOOK_BACK).strftime("%d-%b-%Y")
-        uids = box.uid("SEARCH", None, f"(SINCE {since} {query})")[1][0].split()
+        return [u.decode() for u in (box.uid("SEARCH", None, f"(SINCE {since} {query})")[1][0] or b"").split()]
+
+    def _heads(self, box: imaplib.IMAP4, query: str, fields: str) -> Iterator[tuple[str, EmailMessage]]:
+        """Only these header lines, so the mail itself stays closed."""
+        if uids := self._search(box, query):
+            for p in box.uid("FETCH", ",".join(uids), f"(BODY.PEEK[HEADER.FIELDS ({fields})])")[1]:
+                if isinstance(p, tuple) and (m := re.search(rb"UID (\d+)", p[0])):
+                    yield m.group(1).decode(), email.message_from_bytes(p[1], policy=email.policy.default)
+
+    def _messages(self, box: imaplib.IMAP4, query: str, skip: Set[str]) -> Iterator[tuple[str, EmailMessage]]:
+        yield from self._open(box, self._search(box, query), skip)
+
+    def _open(self, box: imaplib.IMAP4, uids: list[str], skip: Set[str]) -> Iterator[tuple[str, EmailMessage]]:
         if not uids:
             return
-        listed = box.uid("FETCH", b",".join(uids).decode(), "(X-GM-MSGID)")[1]
+        listed = box.uid("FETCH", ",".join(uids), "(X-GM-MSGID)")[1]
         ids = {m.group(2).decode(): m.group(1).decode() for line in listed if isinstance(line, bytes) and (m := re.search(rb"X-GM-MSGID (\d+) UID (\d+)", line))}
-        for uid in (u.decode() for u in uids):
+        for uid in uids:
             if ids.get(uid, uid) not in skip:
                 body = next((part[1] for part in box.uid("FETCH", uid, "(X-GM-MSGID BODY.PEEK[])")[1] if isinstance(part, tuple)), b"")
                 yield ids.get(uid, uid), email.message_from_bytes(body, policy=email.policy.default)
+
+
+def _sender_query(address: str) -> str:
+    """At a company, a colleague may answer; Desk decides whether they may. With a public provider, only this address."""
+    domain = address.rpartition("@")[2].lower()
+    return address if domain in PUBLIC_MAIL else domain
 
 
 def read(message_id: str, m: EmailMessage) -> dict:

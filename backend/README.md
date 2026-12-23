@@ -149,7 +149,8 @@ booking worked, the conversation comes to you instead of risking a double bookin
    [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
 2. Set `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD`, plus `GROQ_LLM_KEY`, and redeploy.
 
-Replies come back to a plus address of yours (`you+payrail-1a2b@gmail.com`). Only mail to those addresses is opened, and nothing
+Replies come back to a plus address of yours (`you+payrail-1a2b@gmail.com`). A reply that went to your plain address is found too, if it
+answers an email the app sent, and so is one that landed in Spam. No other mail is opened (for mail from the same sender only a few header lines are read), and nothing
 is marked as read, but the app password itself could open the whole mailbox, so treat it like your real one. Gmail allows
 about 500 emails a day and dislikes bulk mail.
 
