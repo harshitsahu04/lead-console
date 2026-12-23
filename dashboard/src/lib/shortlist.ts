@@ -39,7 +39,31 @@ export function readLine(line: string): Found | null {
   if (m) return { company: m[1], step: 'website', why: 'Its own website couldn\'t be confirmed' }
   m = /^(.+?): https?:\/\/(\S+) couldn't be read \((.*)\), skipped$/.exec(text)
   if (m) return { company: m[1], step: 'website', why: `Its website couldn't be read (${m[3]}), so a later search can try again`, domain: m[2] }
+  m = /^(.+?): failed, skipped \(.*\)$/.exec(text)
+  if (m) return { company: m[1], step: 'website', why: 'Something went wrong while it was being read, so a later search can try again' }
   return null
+}
+
+/** A company whose website one search went to: still being read, scored, or skipped with the reason. */
+export interface Scraped { key: string; company: string; domain?: string; state: 'reading' | 'scored' | 'skipped'; score?: number; band?: Band; why?: string }
+/** The companies one search opened websites for, in the order it got to them, each once. Stories dropped before that aren't in it. */
+export function scraped(log: string[]): Scraped[] {
+  const out = new Map<string, Scraped>()
+  for (const line of log) {
+    const text = line.replace(/^\d\d:\d\d:\d\d /, '')
+    const found = readLine(line)
+    let now: Omit<Scraped, 'key'> | null = null
+    let m = /^(.+): opening its website$/.exec(text)
+    if (m) now = { company: m[1], state: 'reading' }
+    else if ((m = /^(.+) \(([^()\s]+)\): (\d+), (qualify|review|drop)$/.exec(text))) now = { company: m[1], domain: m[2], state: 'scored', score: Number(m[3]), band: m[4] as Band }
+    else if (found?.step === 'website') now = { company: found.company, domain: found.domain, state: 'skipped', why: found.why }
+    const key = now && nameKey(now.company)
+    if (!now || !key) continue
+    // The same company can be in two stories under two names. A score says more than a failed try.
+    if (out.get(key)?.state === 'scored' && now.state !== 'scored') continue
+    out.set(key, { ...now, key })
+  }
+  return [...out.values()]
 }
 
 /** Every company dropped before it got a score, newest search first, each once. */

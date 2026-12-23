@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { SIGNALS } from './rubrics'
-import { checks, dropped, plainReason, readLine, whyLead } from './shortlist'
+import { checks, dropped, plainReason, readLine, scraped, whyLead } from './shortlist'
 import type { Lead, Run, SignalId, Verdict } from './types'
 
 const lead = (company: string, v: Verdict[], more: Partial<Lead> = {}): Lead => ({
@@ -45,4 +45,13 @@ test('an unknown size is shown as not checked, never as passed', () => {
   expect(state(lead('a', all, { headcount: 600, icp: { fit: false, reason: '600 people, far outside 50 to 200' } }))['About 50 to 200 people']).toBe('no')
   expect(state(lead('a', all, { certified: true, icp: { fit: false, reason: 'already certified' } })).Certificate).toBe('no')
   expect(state(lead('a', all, { certified: true })).Certificate).toBe('yes')
+})
+
+test('one search lists the companies it opened, each once, with how it ended', () => {
+  const got = scraped([
+    '20:04:41 Shortlist: dropped Knit Health (round is seed): x', '20:04:41 Rox: opening its website', '20:04:41 Zus Health: opening its website', '20:04:42 Slow: opening its website',
+    '20:04:43 Zus Health: https://zushealth.com/security skipped (answered 404)', '20:04:44 Zus Health (zushealth.com): 39, drop', '20:05:05 Rox (rox.com): 71, qualify',
+    "20:05:06 Sequoia-backed Rox: couldn't confirm its website, skipped", '20:05:06 Broken: failed, skipped (ValueError: x (y))', '20:05:07 Run finished',
+  ])
+  expect(got.map((c) => [c.company, c.state, c.score])).toEqual([['Rox', 'scored', 71], ['Zus Health', 'scored', 39], ['Slow', 'reading', undefined], ['Broken', 'skipped', undefined]])
 })

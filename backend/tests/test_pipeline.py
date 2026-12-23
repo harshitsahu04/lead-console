@@ -108,6 +108,7 @@ def test_full_run(tmp_path):
     assert r["status"] == "done", r
     leads = {x["id"]: x for x in store.leads()}
     assert set(leads) == {"payrail", "certly"}  # snack brand and seed round left out
+    assert all(any(line.endswith(f" {n}: opening its website") for line in r["log"]) for n in ("Payrail", "Certly"))  # the dashboard reads these
 
     p = leads["payrail"]
     assert p["domain"] == "payrail.io"

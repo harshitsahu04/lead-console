@@ -2,7 +2,9 @@ import { Search, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
 import { plural } from '@/lib/format'
+import { DECISION, nameKey, scraped } from '@/lib/shortlist'
 import { useDesk } from '@/state'
+import { link } from './go'
 import { Button, Dialog } from './kit'
 
 /** Starts a search for new companies, after saying what it uses up. */
@@ -33,6 +35,7 @@ export function SearchPanel() {
   const lines = s?.log.length ?? 0
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [lines])
   if (!s) return null
+  const companies = scraped(s.log).reverse() // newest first, so a running search shows its latest without scrolling
   const best = Math.min(d.outreach.autoSend, d.rows.filter((r) => r.status === 'draft').length)
   return (
     <section className="search" aria-label="Search for new leads">
@@ -44,6 +47,22 @@ export function SearchPanel() {
         )}
         {!s.going && <button type="button" className="icon-btn" onClick={d.hideSearch} aria-label="Hide search"><X size={16} /></button>}
       </header>
+      {!!companies.length && (
+        <div className="scraped">
+          <h3>{plural(companies.length, 'company', 'companies')} checked in this search</h3>
+          <ul>
+            {companies.map((c) => {
+              const lead = c.state === 'scored' && d.leads.find((l) => nameKey(l.company) === c.key)
+              return (
+                <li key={c.key}>
+                  <span>{lead ? <a href={link('shortlist', lead.id)}>{c.company}</a> : <strong>{c.company}</strong>}{c.domain && <span className="note">{c.domain}</span>}</span>
+                  <span className={c.band === 'qualify' ? 'chosen' : 'note'}>{c.state === 'scored' ? `${c.score}, ${DECISION[c.band!].toLowerCase()}` : c.state === 'skipped' ? `Skipped. ${c.why}.` : s.going ? 'Checking its website' : 'Not finished'}</span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
       {!!lines && <ol>{s.log.map((l, i) => <li key={i} ref={i === lines - 1 ? end : undefined}>{l}</li>)}</ol>}
     </section>
   )
