@@ -284,6 +284,9 @@ ins { color: var(--good); background: var(--good-wash); text-decoration-thicknes
 @keyframes turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .loading svg { animation: none; } }
 
+/* finding a contact */
+.finder { display: grid; gap: 7px; justify-items: start; }
+
 /* live results */
 .live-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 20px; flex-wrap: wrap; }
 .live-head .sub { font-size: 13.5px; margin-top: 3px; }

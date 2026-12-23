@@ -71,3 +71,12 @@ class Hunter:
         r = self.client.get(f"{HUNTER}/domain-search", params=params, headers=self.headers, timeout=30)
         r.raise_for_status()
         return (r.json().get("data") or {}).get("emails") or []
+
+    def email_of(self, name: str, domain: str) -> dict | None:
+        """One named person's address: {email, score, position, provenance, verification}, or None. 1 credit when there's one."""
+        r = self.client.get(f"{HUNTER}/email-finder", params={"full_name": name, "domain": domain}, headers=self.headers, timeout=30)
+        if r.status_code == 404:
+            return None
+        r.raise_for_status()
+        data = r.json().get("data") or {}
+        return data if data.get("email") else None

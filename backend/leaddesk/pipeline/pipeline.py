@@ -71,7 +71,7 @@ def reach(lead: dict, settings: Settings, store, client: httpx.Client, model: Gr
     A run never comes back to a company it has scored, so without this one refused key leaves its leads stuck for good.
     Someone asked for this lead, so it gets an email address and a draft even in the review band."""
     if given:
-        contact, headcount, note = given | {"rung": rung_of(given["title"]) or 4, "foundBy": "You"}, None, None
+        contact, headcount, note = {k: v for k, v in given.items() if v} | {"rung": rung_of(given["title"]) or 4}, None, None
     else:
         contact, headcount, note = find_contact(contact_sources(settings, client, Counter()), 0, lead["domain"], "qualify", lead["company"], log)
     patch: dict = {"contact": contact or lead.get("contact"), "contactNote": note, "headcount": headcount or lead.get("headcount")}
