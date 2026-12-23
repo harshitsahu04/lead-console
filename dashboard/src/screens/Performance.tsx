@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { costOf, dollars, PAGES, PRICED_ON, spend } from '@/lib/cost'
 import { byWeek, countedTalks, ENOUGH, groups, hasReplied, isInterested, isUndelivered, learning, realReplies, results, type GroupBy } from '@/lib/desk'
 import { day, moment, percent, plural } from '@/lib/format'
+import type { Run } from '@/lib/types'
 import { useDesk } from '@/state'
 import { go, link } from '@/ui/go'
-import { Card, Empty, Segments, Tag } from '@/ui/kit'
+import { Card, Empty, Out, Segments, Tag } from '@/ui/kit'
 import { Diff } from '@/ui/Diff'
 import { Evals } from './Evals'
 
@@ -127,6 +129,43 @@ function Emails() {
   )
 }
 
+const about = (estimated: boolean) => (estimated ? 'about ' : '')
+function RunCost({ run }: { run: Run }) {
+  const c = costOf(run)
+  if (!c) return <span className="quiet">{run.status === 'running' ? 'Counting' : 'Not recorded'}</span>
+  return <>{about(c.estimated)}{dollars(c.total)}<span className="sub">{c.tavily} Tavily, {c.hunter} Hunter</span></>
+}
+
+/** What the searches cost at list prices, and which service it goes to. */
+function Costs() {
+  const { runs } = useDesk()
+  const all = spend(runs)
+  if (!all.runs) return null
+  const latest = runs.find((r) => costOf(r))!
+  const last = costOf(latest)!
+  const a = about(all.estimated)
+  const tiles = [
+    { label: 'Last search', value: dollars(last.total), note: `${last.estimated ? 'Estimated, ' : ''}${moment(latest.startedAt)}` },
+    { label: 'All searches', value: dollars(all.total), note: `${plural(all.runs, 'search', 'searches')}${all.estimated ? ', including estimates' : ''}` },
+    { label: 'Per company saved', value: all.saved ? dollars(all.total / all.saved) : 'None yet', note: `${all.saved} saved` },
+    { label: 'Per company ready to email', value: all.ready ? dollars(all.total / all.ready) : 'None yet', note: `${all.ready} ready when the search ended` },
+  ]
+  const services = [
+    { name: 'Tavily', what: 'News, websites, company sizes, research', used: `${a}${plural(all.tavily, 'credit')}`, price: '$0.008 a credit', href: PAGES.tavily, usd: all.usd.tavily },
+    { name: 'Hunter', what: 'Contacts and their emails', used: plural(all.hunter, 'credit'), price: '$0.05 a credit', href: PAGES.hunter, usd: all.usd.hunter },
+    { name: 'Groq', what: 'Research on the person, and the draft', used: all.tokens ? `${all.tokens.toLocaleString('en-US')} tokens` : 'Not recorded yet', price: 'From $0.09 to $0.71 a million tokens', href: PAGES.groq, usd: all.tokens ? all.usd.groq : null },
+  ]
+  return (
+    <Card title="API cost" note={`At pay-as-you-go prices, ${PRICED_ON}`}>
+      <div className="tiles cost-tiles">{tiles.map((t) => <div key={t.label}><span className="tile-l">{t.label}</span><b>{t.value}</b><span className="sub">{t.note}</span></div>)}</div>
+      <div className="scroll"><table className="table"><thead><tr><th>Service</th><th>Used</th><th>Price</th><th className="num">Cost</th></tr></thead><tbody>
+        {services.map((s) => <tr key={s.name}><td><strong>{s.name}</strong><span className="sub">{s.what}</span></td><td>{s.used}</td><td><Out href={s.href}>{s.price}</Out></td><td className="num">{s.usd === null ? <span className="quiet">Not recorded</span> : dollars(s.usd)}</td></tr>)}
+      </tbody></table></div>
+      <p className="hint cost-hint">This is what the use is worth, not your bill: credits in a free plan cost nothing. {all.estimated && 'Searches marked "about" ran before Tavily credits and Groq tokens were counted, so their Tavily use is worked out from their steps and Groq is left out. '}{!!all.unpriced.length && `Not priced: ${all.unpriced.join(', ')}. `}Replies, rewrites and contact lookups you start yourself aren't included.</p>
+    </Card>
+  )
+}
+
 function Searches() {
   const { runs } = useDesk()
   if (!runs.length) return <Card><Empty title="No searches yet">Start one from Leads.</Empty></Card>
@@ -141,8 +180,9 @@ function Searches() {
   const took = (a: string, b: string | null) => { if (!b) return 'Running'; const s = Math.round((Date.parse(b) - Date.parse(a)) / 1000); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s` }
   return (
     <div className="stack">
-      <Card title="Searches" note={runs.length} className="table-card"><div className="scroll"><table className="table"><thead><tr><th>Started</th><th>Took</th><th className="num">Stories read</th><th className="num">Shortlisted</th><th className="num">Saved</th><th className="num">Ready to email</th><th className="num">Contact credits</th><th>Result</th></tr></thead><tbody>
-        {runs.map((r) => <tr key={r.id}><td className="nowrap">{moment(r.startedAt)}</td><td className="nowrap">{took(r.startedAt, r.finishedAt)}</td><td className="num">{r.stats.stories ?? 0}</td><td className="num">{r.stats.shortlisted ?? 0}</td><td className="num">{r.stats.saved ?? 0}</td><td className="num">{r.stats.fit ?? 0}</td><td className="num">{(r.stats.apolloReveals ?? 0) + (r.stats.hunterSearches ?? 0)}</td><td>{r.status === 'failed' ? <><Tag tone="bad">Failed</Tag><span className="sub">{r.error}</span></> : r.status === 'running' ? <Tag tone="gold">Running</Tag> : <Tag tone="good">Done</Tag>}</td></tr>)}
+      <Costs />
+      <Card title="Searches" note={runs.length} className="table-card"><div className="scroll"><table className="table"><thead><tr><th>Started</th><th>Took</th><th className="num">Stories read</th><th className="num">Shortlisted</th><th className="num">Saved</th><th className="num">Ready to email</th><th className="num">API cost</th><th>Result</th></tr></thead><tbody>
+        {runs.map((r) => <tr key={r.id}><td className="nowrap">{moment(r.startedAt)}</td><td className="nowrap">{took(r.startedAt, r.finishedAt)}</td><td className="num">{r.stats.stories ?? 0}</td><td className="num">{r.stats.shortlisted ?? 0}</td><td className="num">{r.stats.saved ?? 0}</td><td className="num">{r.stats.fit ?? 0}</td><td className="num nowrap"><RunCost run={r} /></td><td>{r.status === 'failed' ? <><Tag tone="bad">Failed</Tag><span className="sub">{r.error}</span></> : r.status === 'running' ? <Tag tone="gold">Running</Tag> : <Tag tone="good">Done</Tag>}</td></tr>)}
       </tbody></table></div></Card>
       {!!sources.size && <Card title="Where the leads come from" className="table-card"><div className="scroll"><table className="table"><thead><tr><th>Source</th><th className="num">Stories</th><th className="num">Shortlisted</th><th className="num">Qualified</th></tr></thead><tbody>
         {[...sources].sort((a, b) => b[1].qualified - a[1].qualified || b[1].stories - a[1].stories).map(([name, s]) => <tr key={name}><td>{name}</td><td className="num">{s.stories}</td><td className="num">{s.shortlisted}</td><td className="num">{s.qualified}</td></tr>)}

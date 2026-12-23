@@ -106,3 +106,15 @@ def test_a_busy_model_is_not_waited_for_when_there_is_a_spare():
 def test_an_answer_in_the_wrong_shape_is_asked_for_again():
     g, sent, _ = groq(httpx.Response(400, json={"error": {"message": "Generated JSON does not match the expected schema."}}), {"content": '{"a": 1}'})
     assert g.json("s", "t", {}) == {"a": 1} and len(sent) == 2
+
+
+def test_counts_the_tokens_of_each_model():
+    usage = {"prompt_tokens": 1000, "completion_tokens": 200, "prompt_tokens_details": {"cached_tokens": 400}}
+    said = {"finish_reason": "stop", "message": {"role": "assistant", "content": "ok"}}
+    g, _, _ = groq(httpx.Response(200, json={"choices": [said], "usage": usage}), httpx.Response(429, headers={"retry-after": "9"}),
+                   httpx.Response(200, json={"choices": [said], "usage": usage}), {"content": "no usage given"})
+    g.spare = "openai/gpt-oss-20b"
+    for _ in range(3):
+        g.turn("s", TOOLS, [])
+    for model in ("openai/gpt-oss-120b", "openai/gpt-oss-20b"):
+        assert [g.used[f"groq/{model}/{k}"] for k in ("in", "cached", "out")] == [1000, 400, 200]

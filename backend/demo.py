@@ -165,7 +165,7 @@ def seed(store: Store) -> None:
         failed = n == 4
         stats = {"stories": 0} if failed else {
             "stories": 170 + n * 9, "shortlisted": len(found) + 2, "saved": len(found), "fit": fit, "target": 3, "passes": 1 + n % 2, "noWebsite": 1, "unreadable": n % 2, "notB2b": 1 - n % 2,
-            "pageCalls": 4 * len(found), "apolloReveals": 1 + n % 2, "hunterSearches": 1, "certified": sum(x["certified"] for x in found),
+            "pageCalls": 4 * len(found), "apolloReveals": 0, "hunterSearches": 1 + n % 2, "tavily/credits": 11 + n, "groq/openai/gpt-oss-120b/in": 3400 * fit, "groq/openai/gpt-oss-120b/out": 900 * fit, "certified": sum(x["certified"] for x in found),
             "news/Google News RSS/stories": 120 + n * 6, "news/Google News RSS/shortlisted": 2, "news/Google News RSS/qualified": fit // 2, "news/TechCrunch/stories": 20, "news/TechCrunch/shortlisted": 2,
             "news/TechCrunch/qualified": fit - fit // 2, "news/Inc42/stories": 30 + n * 3, "news/Inc42/shortlisted": len(found) - 2 if len(found) > 2 else 0, "news/Inc42/qualified": 0,
             "ms/news": 5200, "times/news": 1, "ms/site": 9000 + n * 400, "times/site": 5, "ms/pages": 16000, "times/pages": 4, "ms/contact": 3900, "times/contact": 3, "ms/draft": 5800 * max(fit, 1), "times/draft": fit}

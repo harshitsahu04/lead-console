@@ -48,7 +48,7 @@ Leave `OUTREACH_TEST_MODE` on until you mean to email real people. API keys belo
 | Leads | Every company with its score, the quotes behind it, and the contact |
 | Drafts | Edit, approve, reject or rewrite. Decided drafts show what changed |
 | Conversations | Email threads, what the agent made of each reply, handovers, meetings |
-| Performance | Results, email tracking, searches, and what your edits taught the drafts |
+| Performance | Results, email tracking, searches and their API cost, and what your edits taught the drafts |
 
 The strip next to each score shows the six signals. Each block is as wide as its weight and filled as far as the evidence goes.
 

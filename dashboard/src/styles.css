@@ -257,6 +257,9 @@ ins { color: var(--good); background: var(--good-wash); text-decoration-thicknes
 .fixes .tag { flex: none; }
 .fixes .letter { margin: 2px 16px 14px; }
 
+.cost-tiles { border-bottom: 1px solid var(--line); }
+.card > .cost-hint { padding-top: 12px; border-top: 1px solid var(--line); }
+
 /* evals */
 .eval-top { display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); }
 .eval-top > div { padding: 15px 18px 17px; display: grid; align-content: start; gap: 2px; border-left: 1px solid var(--line); }
