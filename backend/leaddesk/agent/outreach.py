@@ -29,7 +29,7 @@ from .. import rubrics
 from ..drafts.draft import name_company
 from ..drafts.reviews import label, review
 from ..llm import LLMError
-from ..mail.mail import MailError, utc
+from ..mail.mail import PUBLIC_MAIL, MailError, utc
 from .agent import EMPTY_STATE, Deps, HandOver, ReplyRun, deliver, log_outcome
 from .reading import read_reply
 
@@ -72,11 +72,6 @@ def same_inbox(a: str, b: str) -> bool:
     """me+test@gmail.com and me@gmail.com are the same inbox."""
     strip = lambda x: re.sub(r"\+[^@]*@", "@", x.lower())  # noqa: E731
     return strip(a) == strip(b)
-
-
-# Anyone can have an address there, so sharing one says nothing.
-PUBLIC_MAIL = {"gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "yahoo.co.in", "icloud.com", "me.com", "proton.me", "protonmail.com",
-               "aol.com", "zoho.com", "zohomail.in", "rediffmail.com", "gmx.com", "mail.com", "yandex.com"}
 
 
 def colleagues(a: str, b: str) -> bool:
@@ -301,7 +296,7 @@ class Desk:
                 rec["state"]["crm_logged"] = True
             except HandOver:
                 pass  # the next check tries again
-        new = self.d.mail.received(rec["replyTo"], set(rec["known"]))
+        new = self.d.mail.received(rec["replyTo"], set(rec["known"]), rec["to"])
         if not new:
             return self._quiet(rec)
 

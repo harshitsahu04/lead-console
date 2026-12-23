@@ -250,7 +250,7 @@ class DemoMail:
             self.due.append((time.monotonic() + REPLY_AFTER, reply_to, {"id": mid, "messageId": f"<{mid}@desk.example>", "from": to, "text": answer, "auto": False, "answer": "", "forged": False, "zone": "+05:30"}))
         return "demo"
 
-    def received(self, address, skip) -> list[dict]:
+    def received(self, address, skip, wrote_to="") -> list[dict]:
         with self.lock:
             return [{**m, "at": utc(datetime.now(timezone.utc))} for when, to, m in self.due if to == address and when <= time.monotonic() and m["id"] not in skip]
 
