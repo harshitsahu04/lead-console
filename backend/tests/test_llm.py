@@ -89,3 +89,20 @@ def test_one_try_never_waits():
     with pytest.raises(LLMError, match="per-minute"):
         g.json("s", "t", {}, tries=1)
     assert len(sent) == 1 and waits == []
+
+
+def test_a_busy_model_is_not_waited_for_when_there_is_a_spare():
+    g, sent, waits = groq(httpx.Response(429, headers={"retry-after": "14"}), {"content": "ok"})
+    g.spare = "openai/gpt-oss-20b"
+    assert g._ask("s", [])["content"] == "ok" and [b["model"] for _, b in sent] == ["openai/gpt-oss-120b", "openai/gpt-oss-20b"] and waits == []
+    g, sent, waits = groq(httpx.Response(429, headers={"retry-after": "5400"}), {"content": "ok"})  # the daily limit too
+    g.spare = "openai/gpt-oss-20b"
+    assert g._ask("s", [])["content"] == "ok" and waits == []
+    g, sent, waits = groq(httpx.Response(429, headers={"retry-after": "1"}), {"content": "ok"})
+    g.spare = "openai/gpt-oss-20b"
+    assert g._ask("s", []) and waits == [1] and sent[1][1]["model"] == "openai/gpt-oss-120b"  # a second isn't worth a weaker answer
+
+
+def test_an_answer_in_the_wrong_shape_is_asked_for_again():
+    g, sent, _ = groq(httpx.Response(400, json={"error": {"message": "Generated JSON does not match the expected schema."}}), {"content": '{"a": 1}'})
+    assert g.json("s", "t", {}) == {"a": 1} and len(sent) == 2

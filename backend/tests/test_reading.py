@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 
-from leaddesk.agent.outreach import READING_TRIES
+from leaddesk.agent.outreach import READ_AGAIN
 from leaddesk.agent.reading import LABELS, disagreement, said
 from leaddesk.llm import LLMError
 
@@ -60,8 +60,13 @@ def test_a_quote_must_be_in_the_reply():
 
 
 def test_when_the_second_model_fails_there_is_a_reading_and_no_score():
-    r = answered(World().started(), "Does it cover ISO?", Reader(("needs_more_info", "Asks.", "cover ISO")), Reader(LLMError("limit")))["reading"]
+    w, first, second = World().started(), Reader(("needs_more_info", "Asks.", "cover ISO")), Reader(LLMError("limit"), ("interested", "Yes.", ""))
+    r = answered(w, "Does it cover ISO?", first, second)["reading"]
     assert r["label"] == "needs_more_info" and "score" not in r and "second" not in r
+    w.time += timedelta(minutes=2)
+    w.desk.check()
+    r = next(m for m in w.rec["messages"] if m["from"] == "them")["reading"]
+    assert r["score"] == 0.33 and len(first.asked) == 1  # only the second one is asked again
 
 
 @pytest.mark.parametrize("bad", [LLMError("limit"), ("maybe", "?", "?")])
@@ -75,7 +80,7 @@ def test_a_failed_reading_changes_nothing_and_is_tried_again_later(bad):
     for _ in range(10):
         w.time += timedelta(minutes=61)
         w.desk.check()
-    assert len(first.asked) == READING_TRIES
+    assert len(first.asked) == 1 + len(READ_AGAIN)
 
 
 def test_a_no_is_read_although_it_closes_the_conversation():

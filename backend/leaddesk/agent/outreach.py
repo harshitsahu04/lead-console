@@ -36,21 +36,32 @@ from .reading import read_reply
 LOCK = 280  # seconds; longer than one reply takes, shorter than Vercel's 300-second limit
 KEY_LIFE = timedelta(hours=23)  # Resend remembers a send key for 24 hours
 READINGS = 4  # replies labelled per check: each takes a call to both models, and the free limit is 10 a minute
-READING_TRIES, READ_AGAIN = 5, timedelta(hours=1)
+READ_AGAIN = [timedelta(minutes=m) for m in (1, 5, 20, 60)]  # after each failed try; then it stays unread
 EMAIL = re.compile(r"[^@\s,;<>\"]+@[^@\s,;<>\"]+\.[^@\s,;<>\"]+")
 UNDELIVERED = {"bounced": "The email bounced. Check the address.", "complained": "They marked the email as spam. Don't write to them again.",
                "suppressed": "Resend didn't deliver the email: this address bounced or complained before.", "failed": "Resend couldn't deliver the email."}
 
 
-def replies_to_read(rec: dict, now: datetime) -> list[dict]:
-    """What a person wrote, that the agent is done with and nobody has labelled yet."""
+def replies_to_read(rec: dict, now: datetime, both: bool) -> list[dict]:
+    """What a person wrote, that the agent is done with and that isn't labelled yet, by `both` models if there are two."""
     out = []
     for m, after in zip(rec["messages"], [*rec["messages"][1:], {}], strict=True):
         r = m.get("reading") or {}
-        if (m["from"] == "them" and m.get("id") in rec["known"] and not r.get("label") and not after.get("text", "").startswith("Automatic reply")
-                and r.get("tries", 0) < READING_TRIES and (not r or now - datetime.fromisoformat(r["at"]) > READ_AGAIN)):
+        done = r.get("label") and (r.get("second") or not both)
+        if (m["from"] == "them" and m.get("id") in rec["known"] and not done and not after.get("text", "").startswith("Automatic reply")
+                and r.get("tries", 0) <= len(READ_AGAIN) and (not r or now - datetime.fromisoformat(r["at"]) > READ_AGAIN[r["tries"] - 1])):
             out.append(m)
     return out
+
+
+def suppressed(store, lead: dict) -> bool:
+    """Whether this person or company has told us no. A no covers the company's other leads too, such as one found under a second name."""
+    ours = {(lead.get("contact") or {}).get("email", "").lower(), lead.get("domain") or lead["id"]} - {""}
+    for r in store.outreach():
+        if r["state"]["reply_status"] == "not_interested" and (other := store.lead(r["leadId"])):
+            if ours & {(other.get("contact") or {}).get("email", "").lower(), other.get("domain") or other["id"]}:
+                return True
+    return False
 
 
 class NotAllowed(Exception):
@@ -85,6 +96,8 @@ class Desk:
         lead = d.store.lead(lead_id)
         if not lead or not (lead.get("contact") or {}).get("email"):
             raise NotAllowed("This lead has no email address.")
+        if suppressed(d.store, lead):
+            raise NotAllowed("They told us no, so we don't write to this company again.")
         subject, body = " ".join(subject.split()), body.strip()
         if not subject or not body:
             raise NotAllowed("The email needs a subject and a body.")
@@ -96,7 +109,7 @@ class Desk:
         if not EMAIL.fullmatch(to):
             raise NotAllowed("OUTREACH_TEST_INBOX isn't an email address." if d.settings.test_mode else f"'{to}' isn't an email address.")
         rec = {
-            "leadId": lead_id, "company": lead["company"], "contact": lead["contact"]["name"], "title": lead["contact"]["title"],
+            "leadId": lead_id, "company": lead["company"], "contact": lead["contact"]["name"], "title": lead["contact"]["title"], "foundBy": lead["contact"].get("foundBy", ""),
             "to": to, "test": d.settings.test_mode, "replyTo": d.mail.address_for(f"{lead_id[:30]}-{secrets.token_hex(4)}".lower()), "subject": subject,
             "approvedAt": utc(now), "status": "sending", "needs": "", "state": dict(EMPTY_STATE), "messages": [], "known": [], "offered": [], "pending": None,
             "faults": 0, "lastSent": "", "lastMessageId": "", "meeting": None,
@@ -140,7 +153,7 @@ class Desk:
         if not out["target"]:
             return out
         ready = [x for x in d.store.leads() if (x.get("contact") or {}).get("email") and (x.get("draft") or {}).get("body")
-                 and rubrics.band(rubrics.score(x["signals"])) == "qualify"]
+                 and rubrics.band_of(x, st.accept_certified) == "qualify"]
         ready.sort(key=lambda x: (x.get("runId") != run_id, -rubrics.score(x["signals"])))
         tried: set[str] = set()
         while True:
@@ -238,19 +251,20 @@ class Desk:
         for item in d.store.outreach():
             if only is not None and item["leadId"] not in only:
                 continue
-            for m in replies_to_read(item, d.now()):
+            for m in replies_to_read(item, d.now(), d.second is not None):
                 if not left or time.monotonic() - started > budget:
                     return
                 left -= 1
                 # Marked before the models are asked, so that two dashboards don't both pay for it. The conversation isn't
                 # kept locked meanwhile: a person may want to answer.
                 was = (m.get("reading") or {}).get("tries", 0)
-                tried = {"tries": was + 1, "at": utc(d.now())}
+                first = {k: m["reading"][k] for k in ("label", "reason", "words")} if (m.get("reading") or {}).get("label") else None
+                tried = {"tries": was + 1, "at": utc(d.now())} | (first or {})
                 if not self._keep_reading(item["leadId"], m["id"], was, tried):
                     continue
                 messages = [x for x in item["messages"] if x["from"] != "step"]
                 try:
-                    got = read_reply(d.model, d.second, messages[:messages.index(m)], m["text"])
+                    got = read_reply(d.reader or d.model, d.second, messages[:messages.index(m)], m["text"], first)
                 except LLMError:
                     return  # most likely the limit; it's tried again later
                 self._keep_reading(item["leadId"], m["id"], was + 1, tried | got)

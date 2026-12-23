@@ -126,7 +126,7 @@ def test_full_run(tmp_path):
 
     c = leads["certly"]
     assert c["certified"] is True and c["signals"]["certGap"]["verdict"] == "strong" and "SOC 2 Type II certified" in c["signals"]["certGap"]["evidence"]
-    assert c["signals"]["growth"]["verdict"] == "partial" and c["contactNote"].startswith("Score under 40")  # scored like the others; its one page shows little
+    assert c["signals"]["growth"]["verdict"] == "partial" and c["contactNote"] == "Not an ICP fit (already certified): contact search skipped."  # scored like the others; its one page shows little
     assert any("certly.com/careers" in u for u in calls)
     assert stats["certified"] == 1
 
@@ -136,14 +136,37 @@ def test_full_run(tmp_path):
     assert stats2["shortlisted"] == 0
 
 
-def test_a_certified_company_that_fits_gets_a_draft(tmp_path, monkeypatch):
+def test_a_certified_company_only_gets_a_draft_with_the_switch_on(tmp_path, monkeypatch):
     page = PAGES["https://payrail.io/security"]
     monkeypatch.setitem(PAGES, "https://payrail.io/security", {**page, "markdown": "Payrail is SOC 2 Type II certified. We encrypt personal data at rest."})
     st = settings(tmp_path)
     store = Store(st.db_path)
+    stats = run(st, store, store.start_run(), client=httpx.Client(transport=httpx.MockTransport(handler([]))), sleep=lambda s: None)
+    assert store.lead("payrail")["contact"] is None and stats["fit"] == 0  # Session 5: already has what we sell
+    st.db_path, st.accept_certified = tmp_path / "on.db", True
+    store = Store(st.db_path)
     run(st, store, store.start_run(), client=httpx.Client(transport=httpx.MockTransport(handler([]))), sleep=lambda s: None)
     p = store.lead("payrail")
     assert p["certified"] and p["contact"]["email"] and "SOC 2 Type II certified" in p["draft"]["body"]
+
+
+def test_the_company_size_comes_from_a_page_about_that_company():
+    li = {"url": "https://www.linkedin.com/company/rox-data-corp", "title": "Rox", "content": "Website: https://www.rox.com/ ; Company size: 51-200 employees ; Headquarters: SF"}
+    tracxn = {"url": "https://tracxn.com/d/companies/rox/__290", "title": "Rox - 2026 Company Profile", "content": "Rox has 1,204 employees as of Nov 26."}
+    assert evidence.company_size("Rox", "rox.com", [li]) == {"low": 51, "high": 200, "quote": "Company size: 51-200 employees", "source": li["url"]}
+    assert evidence.company_size("Rox", "rox.com", [tracxn])["low"] == 1204
+    other = {"url": "https://www.linkedin.com/company/roxanne", "title": "Roxanne Shoes", "content": "Company size: 11-50 employees"}
+    customer = {"url": "https://www.rox.com/x", "title": "Rox customers", "content": "rox.com helps teams. Trusted by a bank with staff in 40 countries."}
+    assert evidence.company_size("Rox", "rox.com", [other, customer]) is None
+
+
+def test_a_far_too_big_company_is_left_out_before_a_contact_is_paid_for(tmp_path, monkeypatch):
+    monkeypatch.setitem(SEARCH, "Payrail", [{"url": "https://www.payrail.io/"}, {"url": "https://www.linkedin.com/company/payrail", "title": "Payrail | LinkedIn", "content": "payrail.io. Company size: 501-1,000 employees"}])
+    st, calls = settings(tmp_path), []
+    store = Store(st.db_path)
+    run(st, store, store.start_run(), client=httpx.Client(transport=httpx.MockTransport(handler(calls))), sleep=lambda s: None)
+    p = store.lead("payrail")
+    assert p["contactNote"] == "Not an ICP fit (501 to 1000 people, far outside 50 to 200): contact search skipped." and not any("apollo" in c for c in calls)
 
 
 def test_companies_stopped_for_their_certificate_are_looked_at_again(tmp_path):

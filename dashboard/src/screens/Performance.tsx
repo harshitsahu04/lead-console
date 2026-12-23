@@ -5,17 +5,18 @@ import { useDesk } from '@/state'
 import { go, link } from '@/ui/go'
 import { Card, Empty, Segments, Tag } from '@/ui/kit'
 import { Diff } from '@/ui/Diff'
+import { Evals } from './Evals'
 
-const TABS = ['results', 'emails', 'searches', 'learning'] as const
+const TABS = ['results', 'emails', 'searches', 'learning', 'evals'] as const
 type Tab = (typeof TABS)[number]
 export function Performance({ tab: asked }: { tab: string }) {
   const tab: Tab = TABS.find((t) => t === asked) ?? 'results'
   return (
     <>
       <header className="page-head"><h1>Performance</h1>
-        <Segments label="Section" value={tab} onChange={(t) => go('performance', t)} options={[{ value: 'results', label: 'Results' }, { value: 'emails', label: 'Email tracking' }, { value: 'searches', label: 'Searches' }, { value: 'learning', label: 'Learning' }]} />
+        <Segments label="Section" value={tab} onChange={(t) => go('performance', t)} options={[{ value: 'results', label: 'Results' }, { value: 'emails', label: 'Email tracking' }, { value: 'searches', label: 'Searches' }, { value: 'learning', label: 'Learning' }, { value: 'evals', label: 'Evals' }]} />
       </header>
-      {tab === 'results' ? <Results /> : tab === 'emails' ? <Emails /> : tab === 'searches' ? <Searches /> : <Learning />}
+      {tab === 'results' ? <Results /> : tab === 'emails' ? <Emails /> : tab === 'searches' ? <Searches /> : tab === 'evals' ? <Evals /> : <Learning />}
     </>
   )
 }

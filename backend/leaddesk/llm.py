@@ -11,6 +11,7 @@ import httpx
 API = "https://api.groq.com/openai/v1/chat/completions"
 TRIES = 4
 LONGEST_WAIT = 30  # seconds; a longer wait means the daily limit
+PATIENCE = 2  # seconds to wait for the usual model before asking the spare one, when there is one: a prospect is waiting for an answer
 
 
 class LLMError(Exception):
@@ -18,13 +19,14 @@ class LLMError(Exception):
 
 
 class Groq:
-    def __init__(self, key: str, model: str, client: httpx.Client | None = None, sleep=time.sleep):
-        self.key, self.model, self.sleep = key, model, sleep
+    def __init__(self, key: str, model: str, client: httpx.Client | None = None, sleep=time.sleep, spare: str = "", effort: str = "medium", room: int = 3000):
+        """`spare` answers instead when `model` is at its limit: Groq counts each model's requests and tokens on their own."""
+        self.key, self.model, self.sleep, self.spare, self.effort, self.room = key, model, sleep, spare, effort, room
         self.client = client or httpx.Client(timeout=45)
 
     def _ask(self, system: str, messages: list[dict], tries: int = TRIES, **more) -> dict:
         body = {"model": self.model, "messages": [{"role": "system", "content": system}, *messages],
-                "reasoning_effort": "medium", "max_completion_tokens": 3000, **more}
+                "reasoning_effort": self.effort, "max_completion_tokens": self.room, **more}
         for n in range(1, tries + 1):
             last = n == tries
             try:
@@ -44,6 +46,9 @@ class Groq:
                 error = {}
             if r.status_code == 429:
                 wait = float(r.headers.get("retry-after") or 5)
+                if wait > PATIENCE and self.spare and body["model"] != self.spare and not last:
+                    body["model"] = self.spare
+                    continue
                 if wait > LONGEST_WAIT:
                     raise LLMError("Groq's free daily limit is used up")
                 if not last:
@@ -52,7 +57,9 @@ class Groq:
                 raise LLMError("Groq's per-minute limit was hit")
             if r.status_code == 401:
                 raise LLMError("the Groq key was refused")
-            if (r.status_code >= 500 or error.get("code") == "tool_use_failed") and not last:
+            # The model's own slips, which another try mostly fixes: a tool call or an answer that doesn't fit its shape.
+            slip = error.get("code") in ("tool_use_failed", "json_validate_failed") or "does not match the expected schema" in str(error.get("message", ""))
+            if (r.status_code >= 500 or slip) and not last:
                 continue
             raise LLMError(f"Groq answered {r.status_code}: {error.get('message', 'no reason given')}"[:300])
         raise AssertionError("unreachable")

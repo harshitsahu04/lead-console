@@ -1,5 +1,5 @@
 /** Everything the screens show that the backend doesn't send as such, worked out from its records. */
-import { bandOf, score } from './rubrics'
+import { bandFor } from './rubrics'
 import type { Lead, Message, Outreach, Review, Run, Stance, Talk } from './types'
 
 export type LeadStatus = 'needs_you' | 'draft' | 'failed' | 'sending' | 'waiting' | 'booked' | 'met' | 'closed' | 'rejected' | 'no_contact' | 'borderline' | 'drop'
@@ -23,8 +23,8 @@ export function leadStatus(lead: Lead, talk: Talk | undefined, review: Review | 
   if (talk && talk.status !== 'failed') return talk.status === 'booked' && talk.meeting && Date.parse(talk.meeting.end) < now ? 'met' : talk.status
   if (review?.action === 'rejected') return 'rejected'
   if (talk?.status === 'failed') return 'failed'
-  if (lead.draft && lead.contact?.email) return 'draft'
-  const band = bandOf(score(lead))
+  const band = bandFor(lead)
+  if (lead.icp?.fit !== false && lead.draft && lead.contact?.email) return 'draft'
   return band === 'drop' ? 'drop' : band === 'review' ? 'borderline' : 'no_contact'
 }
 
@@ -59,7 +59,7 @@ export function journey(leads: Lead[], items: Talk[]) {
   const mailed = leads.filter((l) => talks.has(l.id)).map((l) => talks.get(l.id)!)
   return [
     { label: 'Found', n: leads.length },
-    { label: 'Qualified', n: leads.filter((l) => bandOf(score(l)) === 'qualify').length },
+    { label: 'Qualified', n: leads.filter((l) => bandFor(l) === 'qualify').length },
     { label: 'Emailed', n: mailed.length },
     { label: 'Replied', n: mailed.filter(hasReplied).length },
     { label: 'Interested', n: mailed.filter(isInterested).length },
@@ -143,6 +143,9 @@ export function learning(reviews: Review[]) {
 
 /** The part of a lead's contact note that says a provider refused or didn't answer; '' when it simply knew nobody. */
 export const contactTrouble = (l: Lead) => /(?:Apollo|Hunter) (?:answered|didn't answer).*?\.(?= [A-Z]|$)/.exec(l.contactNote ?? '')?.[0] ?? ''
+
+/** How much of each draft a person changed before it went out: 0 untouched, 1 all different. */
+export const draftShares = (reviews: Review[]) => reviews.filter((r) => r.action !== 'rejected').map((r) => r.share / 100)
 
 // --- the Live results page ---
 

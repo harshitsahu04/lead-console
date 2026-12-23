@@ -60,6 +60,25 @@ def distinct(markdown: str, words: list[str]) -> list[str]:
     return [w for w in words if re.search(rf"\b{re.escape(w)}\b", low)]
 
 
+# How data sites and LinkedIn word it: "Company size: 51-200 employees", "Rox has 204 employees as of Nov 26".
+SIZE = re.compile(r"company size:?\s*(?P<a>[\d,]+)\s*(?:-|\u2013|to)\s*(?P<b>[\d,]+)\s*employees|\b(?:has|have|with)\s+(?:about |around |approximately |over )?(?P<n>[\d,]+)\s+employees\b", re.I)
+
+
+def company_size(name: str, domain: str, results: list[dict]) -> dict | None:
+    """{low, high, quote, source} from search results about this company; None when none of them says so.
+    A result counts only when its title starts with the company's name and it names the site or is a company profile."""
+    for r in results:
+        title, text, url = r.get("title") or "", re.sub(r"\s+", " ", r.get("content") or ""), r["url"]
+        profile = re.search(r"linkedin\.com/company/|tracxn\.com/d/companies/|crunchbase\.com/organization/", url)
+        if not re.match(rf"{re.escape(name)}\b", title.strip(), re.I) or not (domain in text or (profile and re.sub(r"[^a-z0-9]", "", name.lower()) in re.sub(r"[^a-z0-9]", "", url.lower()))):
+            continue
+        if m := SIZE.search(text):
+            n = lambda k: int(m.group(k).replace(",", ""))  # noqa: B023, E731
+            low, high = (n("n"), n("n")) if m.group("n") else (n("a"), n("b"))
+            return {"low": low, "high": high, "quote": m.group(0).strip(), "source": url}
+    return None
+
+
 # ---------- which pages to read ----------
 
 PAGE_KINDS = [

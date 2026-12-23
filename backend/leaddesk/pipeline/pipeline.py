@@ -141,7 +141,6 @@ def handle(news: dict, settings: Settings, store, run_id: int, client: httpx.Cli
     for kind, read in zip(pages, fetched, strict=True):
         stats[f"pages/{kind}/useful"] += bool(read["found"])
     score = rubrics.score(signals)
-    band = rubrics.band(score)
     if certified:
         stats["certified"] += 1
 
@@ -157,6 +156,7 @@ def handle(news: dict, settings: Settings, store, run_id: int, client: httpx.Cli
         "fundingSource": news["source"],
         "newsUrl": news.get("link") or None,
         "headcount": None,
+        "size": None,
         "oneLiner": one_liner(home) or f"{news['sector']} company.",
         "certified": certified,
         "signals": signals,
@@ -165,13 +165,22 @@ def handle(news: dict, settings: Settings, store, run_id: int, client: httpx.Cli
         "fetches": fetched,
     }
 
+    # The ICP rules. The size costs a search, so it's only looked up for a company that would pass without it.
+    band = rubrics.band_of(lead, settings.accept_certified)
+    if band != "drop" and tavily:
+        lead["size"] = evidence.company_size(name, domain, search(f'"{name}" {domain} company size number of employees'))
+        band = rubrics.band_of(lead, settings.accept_certified)
+
     # 3. Contact: only for qualify and review. Drop skips the search (Session 2).
     if band in ("qualify", "review") and sources:
         with timed(stats, "contact"):
             lead["contact"], headcount, lead["contactNote"] = find_contact(sources, next(turns), domain, band, name, log, stats)
         lead["headcount"] = headcount
+        band = rubrics.band_of(lead, settings.accept_certified)  # Apollo may know the size
     elif band == "drop":
-        lead["contactNote"] = "Score under 40: contact search skipped."
+        why = rubrics.icp(lead, settings.accept_certified)
+        lead["contactNote"] = "Score under 40: contact search skipped." if why["fit"] else f"Not an ICP fit ({why['reason']}): contact search skipped."
+        stats["notIcp"] += not why["fit"]
 
     if band == "qualify" and lead["contact"] and lead["contact"]["email"]:
         with timed(stats, "research"):

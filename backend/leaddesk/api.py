@@ -47,6 +47,7 @@ from .config import Settings
 from .drafts.draft import compose
 from .drafts.reviews import label, review
 from .live import Watcher, stream
+from . import rubrics
 from .llm import Groq, LLMError
 from .mail.gmail import Gmail
 from .mail.mail import MailError, Resend, utc
@@ -157,8 +158,8 @@ def create_app(settings: Settings | None = None, store=None, client=None, desk: 
             st = get_store()
             state["desk"] = Desk(Deps(
                 settings, st, make_mail(settings), make_calendar(settings, st),
-                Groq(settings.groq_key, settings.groq_model), now=lambda: datetime.now(timezone.utc), sleep=time.sleep,
-                second=Groq(settings.groq_key, settings.second_model)))
+                Groq(settings.groq_key, settings.groq_model, spare=settings.second_model), now=lambda: datetime.now(timezone.utc), sleep=time.sleep,
+                reader=Groq(settings.groq_key, settings.groq_model, effort="low", room=1500), second=Groq(settings.groq_key, settings.second_model, effort="low", room=1500)))
         return state["desk"]
 
     @asynccontextmanager
@@ -208,7 +209,7 @@ def create_app(settings: Settings | None = None, store=None, client=None, desk: 
 
     @app.get("/leads", dependencies=[Depends(check_key)])
     def leads():
-        return get_store().leads()
+        return [x | {"icp": rubrics.icp(x, settings.accept_certified)} for x in get_store().leads()]
 
     @app.post("/runs", status_code=202, dependencies=[Depends(check_key)])
     def start_run():
