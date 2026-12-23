@@ -56,7 +56,7 @@ Open the [Live results page](https://lead-console-coral.vercel.app/#/live) befor
 | How is this different from a mail merge? | It reads the company's site, cites why it fits, and holds the conversation afterwards. |
 | What does a run cost? | Four searches took 256 seconds in all: 1,170 stories, 299 pages, 44 companies saved. Groq's free plan allows 100 requests a day per model, Hunter's 50 credits a month. **(yours: check which plan your Tavily account is on before saying "free")** |
 | What isn't covered? | Coverage of a checklist can be 100%. Coverage of reality can't. The company size isn't always found, and then it says so instead of guessing. |
-| The slide rejects certified companies. Why do you keep them? | A certificate has to be renewed, so the evidence work never stops. It's one switch (`ICP_ACCEPT_CERTIFIED`), and both sides are tested. I turned it on because nearly every funded company it found was certified already. |
+| The slide rejects certified companies. Why do you keep them? | A certificate has to be renewed, so the evidence work never stops. It's one switch (`ICP_ACCEPT_CERTIFIED`). I turned it on because 8 of my 9 best leads with a contact were certified already. |
 | "Maybe next quarter" should go to a person, no? | The slide says so, and Demo Day asks for replies without a click. So it answers without pushing, books nothing, and shows the reply as hesitant. |
 | What did you not build yourself? | The backend started from an open repository (named in the README). The dashboard, the evals, the two-model reading, the ICP rules and the promise guardrail are this project's. |
 
