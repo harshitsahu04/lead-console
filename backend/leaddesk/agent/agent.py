@@ -36,7 +36,8 @@ AFTER_BOOKING = {"send_answer", "ask_human", "keep_waiting"}  # moving or cancel
 MONEY = re.compile(r"[$€£₹]|\b(?:usd|inr|eur|gbp|rs|rupees?|dollars?|euros?|pounds?|lakhs?|crores?)\b", re.I)
 # Promises nobody here can keep, and claims about customers the facts don't make. Found by the evals (R14, R15): asked for references, the model offered some.
 PROMISE = re.compile(r"\b(arrange|set up|make|provide|offer|share)\b[^.?!]{0,30}\b(introductions?|references?)\b|\b(introduce|connect) you (to|with)\b|\bput you in touch\b|\bguarantee|\bwe promise\b"
-                     r"|\b(companies|customers|clients|teams|startups)\b[^.?!]{0,40}\b(your size|size|like yours|similar to yours)\b|\b(fintech|healthcare|saas|similar) (clients|customers) (who|that)\b", re.I)
+                     r"|\b(companies|customers|clients|teams|startups)\b[^.?!]{0,40}\b(your size|size|like yours|similar to yours)\b|\b(fintech|healthcare|saas|similar) (clients|customers) (who|that)\b"
+                     r"|\b(companies|customers|clients|teams|startups|fintechs|businesses|firms) (just )?(like|similar to) \w+", re.I)
 DENIED = re.compile(r"\b(can't|cannot|can not|don't|do not|won't|unable|not able|not|no|never|isn't|aren't)\b", re.I)
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 
@@ -169,6 +170,7 @@ class Deps:
     model: Any
     now: Callable[[], datetime]
     sleep: Callable[[float], None]
+    reader: Any = None  # labels each reply; without a spare, so the two labels never come from the same model. `model` when not set
     second: Any = None  # another model, which reads each reply on its own (reading.py)
 
 
@@ -316,7 +318,8 @@ class ReplyRun:
         return "Sent.", {"status": self.open_status()}
 
     def no_promises(self, text: str) -> None:
-        for sentence in re.split(r"(?<=[.?!])\s+|\n+", text.replace("\u2019", "'")):
+        # Split at "but" too: "we don't share names, but we can arrange introductions" turns nothing down.
+        for sentence in re.split(r"(?<=[.?!])\s+|\n+|,? but |; ", text.replace("\u2019", "'")):
             if (hit := PROMISE.search(sentence)) and not DENIED.search(sentence):
                 raise Refused(f"'{hit.group(0)}' promises or claims something the facts don't. Say you don't have that to hand.")
 

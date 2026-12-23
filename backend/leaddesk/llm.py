@@ -19,14 +19,14 @@ class LLMError(Exception):
 
 
 class Groq:
-    def __init__(self, key: str, model: str, client: httpx.Client | None = None, sleep=time.sleep, spare: str = ""):
+    def __init__(self, key: str, model: str, client: httpx.Client | None = None, sleep=time.sleep, spare: str = "", effort: str = "medium", room: int = 3000):
         """`spare` answers instead when `model` is at its limit: Groq counts each model's requests and tokens on their own."""
-        self.key, self.model, self.sleep, self.spare = key, model, sleep, spare
+        self.key, self.model, self.sleep, self.spare, self.effort, self.room = key, model, sleep, spare, effort, room
         self.client = client or httpx.Client(timeout=45)
 
     def _ask(self, system: str, messages: list[dict], tries: int = TRIES, **more) -> dict:
         body = {"model": self.model, "messages": [{"role": "system", "content": system}, *messages],
-                "reasoning_effort": "medium", "max_completion_tokens": 3000, **more}
+                "reasoning_effort": self.effort, "max_completion_tokens": self.room, **more}
         for n in range(1, tries + 1):
             last = n == tries
             try:

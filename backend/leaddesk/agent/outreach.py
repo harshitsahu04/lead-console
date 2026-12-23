@@ -36,19 +36,20 @@ from .reading import read_reply
 LOCK = 280  # seconds; longer than one reply takes, shorter than Vercel's 300-second limit
 KEY_LIFE = timedelta(hours=23)  # Resend remembers a send key for 24 hours
 READINGS = 4  # replies labelled per check: each takes a call to both models, and the free limit is 10 a minute
-READING_TRIES, READ_AGAIN = 5, timedelta(hours=1)
+READ_AGAIN = [timedelta(minutes=m) for m in (1, 5, 20, 60)]  # after each failed try; then it stays unread
 EMAIL = re.compile(r"[^@\s,;<>\"]+@[^@\s,;<>\"]+\.[^@\s,;<>\"]+")
 UNDELIVERED = {"bounced": "The email bounced. Check the address.", "complained": "They marked the email as spam. Don't write to them again.",
                "suppressed": "Resend didn't deliver the email: this address bounced or complained before.", "failed": "Resend couldn't deliver the email."}
 
 
-def replies_to_read(rec: dict, now: datetime) -> list[dict]:
-    """What a person wrote, that the agent is done with and nobody has labelled yet."""
+def replies_to_read(rec: dict, now: datetime, both: bool) -> list[dict]:
+    """What a person wrote, that the agent is done with and that isn't labelled yet, by `both` models if there are two."""
     out = []
     for m, after in zip(rec["messages"], [*rec["messages"][1:], {}], strict=True):
         r = m.get("reading") or {}
-        if (m["from"] == "them" and m.get("id") in rec["known"] and not r.get("label") and not after.get("text", "").startswith("Automatic reply")
-                and r.get("tries", 0) < READING_TRIES and (not r or now - datetime.fromisoformat(r["at"]) > READ_AGAIN)):
+        done = r.get("label") and (r.get("second") or not both)
+        if (m["from"] == "them" and m.get("id") in rec["known"] and not done and not after.get("text", "").startswith("Automatic reply")
+                and r.get("tries", 0) <= len(READ_AGAIN) and (not r or now - datetime.fromisoformat(r["at"]) > READ_AGAIN[r["tries"] - 1])):
             out.append(m)
     return out
 
@@ -250,19 +251,20 @@ class Desk:
         for item in d.store.outreach():
             if only is not None and item["leadId"] not in only:
                 continue
-            for m in replies_to_read(item, d.now()):
+            for m in replies_to_read(item, d.now(), d.second is not None):
                 if not left or time.monotonic() - started > budget:
                     return
                 left -= 1
                 # Marked before the models are asked, so that two dashboards don't both pay for it. The conversation isn't
                 # kept locked meanwhile: a person may want to answer.
                 was = (m.get("reading") or {}).get("tries", 0)
-                tried = {"tries": was + 1, "at": utc(d.now())}
+                first = {k: m["reading"][k] for k in ("label", "reason", "words")} if (m.get("reading") or {}).get("label") else None
+                tried = {"tries": was + 1, "at": utc(d.now())} | (first or {})
                 if not self._keep_reading(item["leadId"], m["id"], was, tried):
                     continue
                 messages = [x for x in item["messages"] if x["from"] != "step"]
                 try:
-                    got = read_reply(d.model, d.second, messages[:messages.index(m)], m["text"])
+                    got = read_reply(d.reader or d.model, d.second, messages[:messages.index(m)], m["text"], first)
                 except LLMError:
                     return  # most likely the limit; it's tried again later
                 self._keep_reading(item["leadId"], m["id"], was + 1, tried | got)

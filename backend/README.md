@@ -182,7 +182,7 @@ never written to again, under any name.
 **When Groq is busy.** The free plan counts 100 requests a day and 8,000 tokens a minute for each model. When the first model is at its limit the second one
 answers instead of keeping a prospect waiting. What the agent may do is checked in code either way.
 
-**Evals.** `python -m evals.run` runs 37 cases that need no model, and `--live` 18 replies through the real models, with the second one as a judge.
+**Evals.** `python -m evals.run` runs 59 cases that need no model, and `--live` 18 replies through the real models, with the second one as a judge.
 Results by severity are in `evals/REPORT.md` and on the dashboard under Performance, Evals. A failed critical case makes it exit with 1.
 
 **Test mode** is on unless `OUTREACH_TEST_MODE=false`. A conversation keeps the address it started with, so turning test

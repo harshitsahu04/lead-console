@@ -159,7 +159,7 @@ def create_app(settings: Settings | None = None, store=None, client=None, desk: 
             state["desk"] = Desk(Deps(
                 settings, st, make_mail(settings), make_calendar(settings, st),
                 Groq(settings.groq_key, settings.groq_model, spare=settings.second_model), now=lambda: datetime.now(timezone.utc), sleep=time.sleep,
-                second=Groq(settings.groq_key, settings.second_model)))
+                reader=Groq(settings.groq_key, settings.groq_model, effort="low", room=1500), second=Groq(settings.groq_key, settings.second_model, effort="low", room=1500)))
         return state["desk"]
 
     @asynccontextmanager

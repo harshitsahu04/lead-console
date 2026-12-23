@@ -115,7 +115,7 @@ def replies_only(cases: list[dict]) -> dict:
 
 
 def save(kept: dict[str, dict]) -> dict:
-    cases = sorted(kept.values(), key=lambda c: ("RGIT D".find(c["id"][0]), c["id"]))
+    cases = sorted(kept.values(), key=lambda c: ("RGIPLSTD".find(c["id"][0]), c["id"]))
     data = {"at": now(), "summary": summary(cases), "cases": cases}
     if BASELINE.exists():
         data |= {"baseline": replies_only(json.loads(BASELINE.read_text())["cases"]), "after": replies_only(cases)}

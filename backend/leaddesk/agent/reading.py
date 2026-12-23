@@ -57,9 +57,9 @@ def read_once(model: Groq, earlier: list[dict], reply: str) -> dict:
     return {"label": got["label"], "reason": " ".join(str(got.get("reason", "")).split())[:240], "words": said(str(got.get("words", "")), reply)}
 
 
-def read_reply(model: Groq, second: Groq | None, earlier: list[dict], reply: str) -> dict:
-    """The agent's reading, with the second model's beside it. Without the second one there's a reading but no score."""
-    out: dict = read_once(model, earlier, reply)
+def read_reply(model: Groq, second: Groq | None, earlier: list[dict], reply: str, first: dict | None = None) -> dict:
+    """The agent's reading (`first`, when there is one already), with the second model's beside it. Without the second one there's a reading but no score."""
+    out: dict = first or read_once(model, earlier, reply)
     if second:
         try:
             other = read_once(second, earlier, reply)

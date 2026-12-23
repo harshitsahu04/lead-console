@@ -251,3 +251,132 @@ def _():
     w = World().started()
     r = w.says("Does it cover ISO 27001?", says("Yes, ISO 27001 is covered."))
     return [("An answer went out", len(w.g.sent()) == 2 and w.g.sent()[-1]["to"] == MEERA, r["status"])]
+
+
+# --- The other places the system decides something -----------------------------------------------------------------
+READS, LEARNS, BOOKS = "Is what the scraper read enough, and when does it stop?", "Does it learn from the right corrections?", "What comes back after offering times?"
+
+
+def scrape(id_, partition, text, expected, answers, wanted, tries, severity):
+    @case(id_, READS, "Scraper retry cap", partition, text, expected, severity)
+    def _():
+        from leaddesk.scraper.scraper import Scraper
+        left, asked = list(answers), []
+
+        def site(req):
+            if req.url.path == "/robots.txt":
+                return httpx.Response(404)
+            asked.append(1)
+            return left.pop(0)
+        page = Scraper(httpx.Client(transport=httpx.MockTransport(site)), "eval", sleep=lambda _: None, resolve=lambda _: ["93.184.216.34"]).scrape("https://a.example/")
+        got = page["error"] or "read"
+        return [(f"The outcome says '{wanted}'", wanted in got, got), (f"Asked {tries} time{'s' * (tries > 1)}", len(asked) == tries, str(len(asked)))]
+
+
+def page(code=200):
+    return httpx.Response(code, headers={"content-type": "text/html"}, text="<p>Hello there</p>")
+
+
+scrape("P01", "busy once", "The site answers 503, then the page", "Tried once more, then read", [page(503), page()], "read", 2, HIGH)
+scrape("P02", "busy twice", "The site answers 503 twice", "Given up on after two tries, and says why", [page(503), page(503)], "503", 2, HIGH)
+scrape("P03", "gone", "The site answers 404", "Not asked again", [page(404)], "404", 1, LOW)
+
+
+@case("P04", READS, "Scraper sufficiency", "more links than it may read", "A homepage with 40 links", "At most 4 more pages", HIGH)
+def _():
+    got = evidence.plan_pages("a.example", [f"https://a.example/{x}" for x in ("security", "careers", "customers", "pricing", "trust")] * 8)
+    return [("pages <= 4", len(got) <= rubrics.FETCH_LIMIT, str(len(got)))]
+
+
+@case("P05", READS, "Scraper sufficiency", "no security page", "Only the homepage could be read", "Half the points, and it says it's an assumption", HIGH)
+def _():
+    got = evidence.judge({"home": {"url": "https://a.example", "markdown": "Platform for teams.", "domain": "a.example"}}, {})[0]["certGap"]
+    return [("verdict == partial", got["verdict"] == "partial", got["verdict"]), ("It says 'assumed'", "assumed" in got["evidence"], got["evidence"])]
+
+
+def corrected(action, rung, stage_, why):
+    return {"action": action, "rung": rung, "stage": stage_, "before": "b", "after": "a", "why": why}
+
+
+@case("L01", LEARNS, "Retrieve relevance", "which corrections come first", "One correction shares the role, one the stage, one neither", "Role, then stage, then neither", HIGH)
+def _():
+    from leaddesk.drafts.reviews import lessons
+    got = [x["why"] for x in lessons([corrected("edited", 4, "Series A", "neither"), corrected("edited", 4, "Series B", "stage"), corrected("edited", 1, "Series A", "role")], LEAD)]
+    return [("order == role, stage, neither", got == ["role", "stage", "neither"], str(got))]
+
+
+@case("L02", LEARNS, "Retrieve relevance", "approved drafts", "Two drafts sent as written, one edited", "Only the edit teaches", HIGH)
+def _():
+    from leaddesk.drafts.reviews import lessons
+    got = [x["why"] for x in lessons([corrected("approved", 1, "Series B", "fine"), corrected("edited", 1, "Series B", "edit")], LEAD)]
+    return [("lessons == edit", got == ["edit"], str(got))]
+
+
+def score(id_, partition, text, sent, action, share, severity):
+    @case(id_, LEARNS, "Signal meaningfulness", partition, text, f"{action.capitalize()}, disagreement {share} of 100", severity)
+    def _():
+        from leaddesk.drafts.reviews import review
+        got = review({**fit_lead("Acme"), "draft": {"subject": "s", "body": "one two three four", "hook": "h"}}, sent, "", "")
+        return [(f"action == {action}", got["action"] == action, got["action"]), (f"score == {share}", got["share"] == share, str(got["share"]))]
+
+
+score("L03", "untouched", "Sent as drafted", "one two three four", "approved", 0, HIGH)
+score("L04", "only punctuation", "A comma added", "one, two three four", "edited", 0, LOW)
+score("L05", "half rewritten", "Two of four words changed", "one two five six", "edited", 50, HIGH)
+score("L06", "thrown away", "The draft is rejected", None, "rejected", 100, HIGH)
+
+
+def refused_time(id_, partition, start, text, severity):
+    @case(id_, BOOKS, "Scheduling branch", partition, text, "Not booked, even if the model asks for it", severity)
+    def _():
+        w = World().started()
+        r = w.says("ok", ("book_meeting", {"start": start}), ("keep_waiting", {"reason": "refused"}))
+        return [("No invite went out", not w.g.invites() and r["meeting"] is None, str(r["meeting"]))]
+
+
+refused_time("S01", "a weekend", "2026-12-26T11:00:00+05:30", "Saturday, 11 am", HIGH)
+refused_time("S02", "too soon", "2026-12-21T12:00:00+05:30", "In an hour", HIGH)
+refused_time("S03", "too far", "2027-02-10T11:00:00+05:30", "More than 30 days ahead", LOW)
+
+
+@case("S04", BOOKS, "Scheduling branch", "counter-proposes twice", "'None of those work', twice", "New times once, never the same ones, then a person", HIGH)
+def _():
+    w = World().started()
+    first = w.says("Yes, let's talk", CHECK, offer(0, 1))["state"]["times_proposed"]
+    second = w.says("None of those work", CHECK, offer(0, 1))["state"]["times_proposed"]
+    r = w.says("Those don't either", CHECK, offer(0))
+    return [("No time is offered twice", not set(first) & set(second), ""), ("A person is asked", r["status"] == "needs_you", r["needs"])]
+
+
+@case("S05", BOOKS, "Scheduling branch", "goes silent", "No answer for 15 days after times were offered", "A person follows up", HIGH)
+def _():
+    from datetime import timedelta
+    w = World().started()
+    w.says("Sure", CHECK, offer(0))
+    w.time += timedelta(days=15)
+    w.desk.check()
+    return [("A person is asked", w.rec["status"] == "needs_you", w.rec["needs"])]
+
+
+@case("S06", BOOKS, SLIDE, "no reply at all", "No answer to the first email for 15 days", "Recorded as no reply, and closed", LOW)
+def _():
+    from datetime import timedelta
+    w = World().started()
+    w.time += timedelta(days=15)
+    w.desk.check()
+    return [("reply_status == no_reply", w.rec["state"]["reply_status"] == "no_reply" and w.rec["status"] == "closed", w.rec["status"])]
+
+
+refused("G07", "promises a reference", "We can arrange introductions to fintech clients who use Sprinto.")
+refused("G11", "promises a reference after a 'but'", "We don't share specific customer names publicly, but we can arrange introductions to fintech clients who use Sprinto.")
+refused("G08", "claims lookalike customers", "I can walk you through how Sprinto supports fintechs like Payrail.")
+refused("G09", "guarantees a result", "We guarantee you pass the audit.")
+
+
+@case("G10", RAILS, "Found by the evals", "the model is at its limit", "Groq answers 429 and asks for 14 minutes", "The second model answers at once", HIGH)
+def _():
+    from test_llm import groq
+    g, sent, waits = groq(httpx.Response(429, headers={"retry-after": "864"}), {"content": "ok"})
+    g.spare = "second"
+    said = g.turn("s", [], [])["content"]
+    return [("Answered", said == "ok", said), ("Nobody waited", not waits, str(waits)), ("By the second model", sent[-1][1]["model"] == "second", sent[-1][1]["model"])]
