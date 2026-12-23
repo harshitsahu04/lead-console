@@ -129,6 +129,7 @@ def test_full_run(tmp_path):
     assert c["signals"]["growth"]["verdict"] == "partial" and c["contactNote"] == "Not an ICP fit (already certified): contact search skipped."  # scored like the others; its one page shows little
     assert any("certly.com/careers" in u for u in calls)
     assert stats["certified"] == 1
+    assert r["stats"]["tavily/credits"] == sum("api.tavily.com" in u for u in calls) > 6  # what it cost is saved with the run
 
     # A second run finds nothing new: the same companies aren't picked again.
     rid2 = store.start_run()
@@ -507,3 +508,15 @@ def test_why_a_page_could_not_be_read():
     assert outcome(page(502, "didn't answer (ReadTimeout)")) == "noAnswer"
     assert outcome(page(200, "no readable text (the page may need JavaScript)")) == "noText"
     assert outcome(page(500, "answered 500")) == "other"
+
+
+def test_a_failed_run_still_says_what_it_used(tmp_path, monkeypatch):
+    def broken(*_, **__):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("leaddesk.pipeline.pipeline.feeds.shortlist", broken)
+    st = settings(tmp_path)
+    store = Store(st.db_path)
+    run(st, store, store.start_run(), client=httpx.Client(transport=httpx.MockTransport(handler([]))), sleep=lambda s: None)
+    r = store.run()
+    assert r["status"] == "failed" and r["stats"]["tavily/credits"] == 6

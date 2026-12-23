@@ -2,6 +2,8 @@
 
 All take an httpx.Client so tests can swap in recorded responses.
 """
+import threading
+
 import httpx
 
 TAVILY = "https://api.tavily.com"
@@ -17,6 +19,8 @@ class Tavily:
     def __init__(self, key: str, client: httpx.Client):
         self.client = client
         self.headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+        self.credits = 0  # used so far: a basic search is 1, and a refused one is free
+        self.lock = threading.Lock()
 
     def _search(self, body: dict) -> list[dict]:
         r = self.client.post(f"{TAVILY}/search", json={**body, "search_depth": "basic"}, headers=self.headers, timeout=30)
@@ -24,6 +28,8 @@ class Tavily:
         if r.status_code in why:
             raise TavilyError(why[r.status_code])
         r.raise_for_status()
+        with self.lock:  # the news searches run together
+            self.credits += 1
         return [x for x in r.json().get("results") or [] if x.get("url")]
 
     def news(self, query: str, since: str, limit: int = 20) -> list[dict]:

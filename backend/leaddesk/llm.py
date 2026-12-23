@@ -4,7 +4,9 @@ gpt-oss-120b has the same free limits as gpt-oss-20b (10 requests a minute and 1
 stronger of the two, so it's the default.
 """
 import json
+import threading
 import time
+from collections import Counter
 
 import httpx
 
@@ -23,6 +25,15 @@ class Groq:
         """`spare` answers instead when `model` is at its limit: Groq counts each model's requests and tokens on their own."""
         self.key, self.model, self.sleep, self.spare, self.effort, self.room = key, model, sleep, spare, effort, room
         self.client = client or httpx.Client(timeout=45)
+        self.used: Counter = Counter()  # tokens so far, as `groq/<model>/in`, `/cached` (the part of `in` read from the cache) and `/out`
+        self.lock = threading.Lock()
+
+    def _count(self, model: str, usage: dict | None) -> None:
+        usage = usage or {}
+        with self.lock:  # a run asks for several companies at a time
+            self.used[f"groq/{model}/in"] += usage.get("prompt_tokens") or 0
+            self.used[f"groq/{model}/cached"] += (usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
+            self.used[f"groq/{model}/out"] += usage.get("completion_tokens") or 0
 
     def _ask(self, system: str, messages: list[dict], tries: int = TRIES, **more) -> dict:
         body = {"model": self.model, "messages": [{"role": "system", "content": system}, *messages],
@@ -36,7 +47,9 @@ class Groq:
                     raise LLMError(f"Groq didn't answer ({type(e).__name__})") from e
                 continue
             if r.status_code == 200:
-                choice = r.json()["choices"][0]
+                answer = r.json()
+                self._count(body["model"], answer.get("usage"))  # an answer that was cut short is paid for too
+                choice = answer["choices"][0]
                 if choice.get("finish_reason") == "length":
                     raise LLMError("Groq's answer was cut short")
                 return choice["message"]

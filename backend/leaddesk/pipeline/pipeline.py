@@ -5,7 +5,7 @@ Apollo's people search is free; revealing the email costs 1 credit, and only for
 Hunter's search costs 1 credit and includes the emails. The two take turns, and whoever starts changes every run.
 Leads that qualify also take two Tavily searches about the person.
 The run's stats say what each step cost and brought: `pages/careers/notFound`, `contact/Hunter/emails`, `ms/draft` (time in all)
-with `times/draft` (how often), `news/Inc42/shortlisted`. The dashboard's Performance page reads them (src/lib/pipeline.ts).
+with `times/draft` (how often), `news/Inc42/shortlisted`, and what was paid for: `tavily/credits`, `hunterSearches`, `groq/<model>/in`. The dashboard's Performance page reads them (src/lib/pipeline.ts).
 A run wants a few companies that fit (`icp_target`). While it has fewer, it makes another pass over new ones, and never lowers the bar.
 Nearly all of a run is waiting for other sites, so the news searches run together and so do a few companies at a time.
 """
@@ -206,6 +206,15 @@ def run(settings: Settings, store, run_id: int, client: httpx.Client | None = No
     client = client or httpx.Client(headers={"User-Agent": settings.user_agent}, follow_redirects=True)
     log = lambda line: store.log(run_id, line)  # noqa: E731
     stats = Counter({"stories": 0, "shortlisted": 0, "saved": 0, "fit": 0, "passes": 0, "target": settings.icp_target, "noWebsite": 0, "certified": 0, "pageCalls": 0, "apolloReveals": 0, "hunterSearches": 0})
+    tavily = None
+
+    def finish(status: str, error: str | None = None) -> None:
+        """Saves the numbers with what the run used, also when it failed: those credits are gone too."""
+        if tavily:
+            stats["tavily/credits"] = tavily.credits
+        stats.update({k: n for k, n in getattr(model, "used", {}).items() if n})
+        store.finish_run(run_id, status, stats, error)
+
     try:
         if not settings.apollo_key and not settings.hunter_key:
             log("No Apollo or Hunter key: leads will have no contact and no draft")
@@ -282,13 +291,13 @@ def run(settings: Settings, store, run_id: int, client: httpx.Client | None = No
         if left := stats["leftForNextRun"]:
             log(f"Time limit reached: {left} companies left for the next run")
         if errors and not stats["saved"]:  # nothing worked, so it's probably not the companies
-            store.finish_run(run_id, "failed", stats, errors[0])
+            finish("failed", errors[0])
             log(f"Stopped: {errors[0]}")
         else:
-            store.finish_run(run_id, "done", stats)
+            finish("done")
             log("Run finished")
     except Exception as e:  # keep the server up and say what broke
-        store.finish_run(run_id, "failed", stats, f"{type(e).__name__}: {e}")
+        finish("failed", f"{type(e).__name__}: {e}")
         log(f"Stopped: {type(e).__name__}: {e}")
     finally:
         if own_client:
